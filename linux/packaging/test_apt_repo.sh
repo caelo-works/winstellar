@@ -37,6 +37,13 @@ if update > /tmp/refused.log 2>&1; then echo "accepted with the wrong key"; exit
 grep -m1 -iE 'NO_PUBKEY|Missing key' /tmp/refused.log
 mv /tmp/kept.sources $source
 
+step "nothing to say about a 32-bit architecture"
+mkdir /tmp/only; cp $source /tmp/only/
+dpkg --add-architecture i386
+apt -o quiet=0 -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts=/tmp/only update > /tmp/notices.log 2>&1
+dpkg --remove-architecture i386
+if grep i386 /tmp/notices.log; then exit 1; fi
+
 step "install"
 update
 apt-get install -y -qq --no-install-recommends nuxstellar > /tmp/install.log 2>&1 || { tail -30 /tmp/install.log; exit 1; }
