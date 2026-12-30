@@ -83,7 +83,8 @@ fitsx::LoadResult load_back(const fs::path& path) {
 bool any_temp_left(const fs::path& dir) {
     std::error_code ec;
     for (const auto& e : fs::directory_iterator(dir, ec)) {
-        const std::string n = e.path().filename().string();
+        // Not string(): on Windows it throws for a name the ANSI page cannot hold.
+        const std::string n = e.path().filename().u8string();
         if (n.find(".winstellar-tmp-") != std::string::npos) return true;
     }
     return false;
