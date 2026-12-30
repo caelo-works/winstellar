@@ -38,6 +38,11 @@ jobs:
           done < tags
           find debs -name '*.deb' | sort
 
+      - name: Install apt-ftparchive
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends apt-utils
+
       - name: Build the repository
         env:
           APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
