@@ -1,0 +1,11 @@
+{
+    "CacheThumbnail": true,
+    "KPlugin": {
+        "MimeTypes": [
+            "application/fits",
+            "image/x-xisf"
+        ],
+        "Name": "Astronomy images (FITS, XISF)",
+        "Name[fr]": "Images astronomiques (FITS, XISF)"
+    }
+}

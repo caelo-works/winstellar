@@ -116,6 +116,8 @@ if(WIN32)
     add_subdirectory(shell_ext)
     add_subdirectory(viewer)
     add_subdirectory(tools)
+else()
+    add_subdirectory(linux)
 endif()
 
 # Tests live in tests/ and are opt-in via the cache variable so external

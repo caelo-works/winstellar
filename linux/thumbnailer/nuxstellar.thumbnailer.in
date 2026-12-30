@@ -1,0 +1,4 @@
+[Thumbnailer Entry]
+TryExec=@CMAKE_INSTALL_FULL_BINDIR@/nuxstellar-thumbnailer
+Exec=@CMAKE_INSTALL_FULL_BINDIR@/nuxstellar-thumbnailer -s %s %i %o
+MimeType=application/fits;image/fits;image/x-fits;image/x-xisf;

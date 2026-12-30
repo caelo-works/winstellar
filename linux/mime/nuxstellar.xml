@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <!-- Same name as Siril and Tenmon use, so the definitions merge. -->
+  <mime-type type="image/x-xisf">
+    <comment>XISF image</comment>
+    <comment xml:lang="fr">image XISF</comment>
+    <acronym>XISF</acronym>
+    <expanded-acronym>Extensible Image Serialization Format</expanded-acronym>
+    <magic priority="60">
+      <match type="string" value="XISF0100" offset="0"/>
+    </magic>
+    <glob pattern="*.xisf"/>
+  </mime-type>
+  <!-- Already known to the desktop; adds the tile-compressed variants. -->
+  <mime-type type="application/fits">
+    <glob pattern="*.fits.fz"/>
+    <glob pattern="*.fit.fz"/>
+    <glob pattern="*.fts.fz"/>
+  </mime-type>
+</mime-info>

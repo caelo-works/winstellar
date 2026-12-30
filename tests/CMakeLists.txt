@@ -76,6 +76,11 @@ winstellar_add_test_exe(integration_cache       integration_cache.cpp)
 winstellar_add_test_exe(integration_fits_export integration_fits_export.cpp)
 
 if(NOT WIN32)
+    # The Linux counterpart of the smokes below: run the real thumbnailer.
+    winstellar_add_test_exe(smoke_thumbnailer smoke_thumbnailer.cpp)
+    add_dependencies(smoke_thumbnailer nuxstellar-thumbnailer)
+    target_compile_definitions(smoke_thumbnailer PRIVATE
+        NUXSTELLAR_THUMBNAILER_PATH="$<TARGET_FILE:nuxstellar-thumbnailer>")
     return()
 endif()
 
