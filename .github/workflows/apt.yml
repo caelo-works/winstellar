@@ -1,0 +1,90 @@
+name: Apt repository
+
+# Rebuilds the whole repository from the .deb files of the published releases,
+# so deleting a release and running this again takes its packages back.
+#
+# Started by the release job. It runs from main, the only branch the
+# github-pages environment lets near the signing key.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apt-repository
+
+jobs:
+  build:
+    name: Build and sign
+    runs-on: ubuntu-latest
+    environment: github-pages
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Download the packages of every release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir debs
+          gh release list --exclude-drafts --exclude-pre-releases --limit 100 \
+            --json tagName --jq '.[].tagName' > tags
+          while read -r tag; do
+            # Releases up to 1.0.0 have no package.
+            count=$(gh release view "$tag" --json assets --jq '[.assets[] | select(.name | endswith(".deb"))] | length')
+            [ "$count" = 0 ] || gh release download "$tag" --pattern '*.deb' --dir "debs/$tag"
+          done < tags
+          find debs -name '*.deb' | sort
+
+      - name: Build the repository
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: linux/packaging/build_apt_repo.sh debs site
+
+      - name: Upload the repository
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf  # v5.0.1
+        with:
+          path: site
+
+  test:
+    name: Test (${{ matrix.image }}, ${{ matrix.runner }})
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.image }}
+    strategy:
+      matrix:
+        image: ['ubuntu:26.04', 'debian:13']
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Download the repository
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8.0.1
+        with:
+          name: github-pages
+
+      - name: Install from it
+        run: |
+          mkdir site
+          tar -xf artifact.tar -C site
+          linux/packaging/test_apt_repo.sh site
+
+  deploy:
+    name: Publish
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+
+    steps:
+      - name: Publish on GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1
