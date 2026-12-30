@@ -1,0 +1,12 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: NuxStellar
+Upstream-Contact: Caelo Works <contact@caelo.works>
+Source: https://github.com/caelo-works/winstellar
+
+Files: *
+Copyright: 2026 Caelo Works
+License: GPL-3
+
+License: GPL-3
+ On Debian systems, the full text of the GNU General Public License version 3
+ can be found in the file /usr/share/common-licenses/GPL-3.

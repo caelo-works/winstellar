@@ -1,0 +1,18 @@
+#!/usr/bin/make -f
+
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+
+%:
+	dh $@ --buildsystem=cmake+ninja --builddirectory=build/deb
+
+override_dh_auto_configure:
+	dh_auto_configure -- \
+		-DCMAKE_BUILD_TYPE=Release \
+		-DNUXSTELLAR_REQUIRE_COLUMNS=ON \
+		-DWINSTELLAR_BUILD_TESTS=$(if $(filter nocheck,$(DEB_BUILD_OPTIONS)),OFF,ON)
+
+# The file manager modules are only ever loaded by a file manager that already
+# has these libraries. Counting them would install parts of KDE, GNOME,
+# Cinnamon and MATE on every machine.
+override_dh_shlibdeps:
+	dh_shlibdeps -Xthumbcreator/ -Xnautilus/ -Xnemo/ -Xcaja/

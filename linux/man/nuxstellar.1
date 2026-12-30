@@ -1,0 +1,61 @@
+.TH NUXSTELLAR 1 "" "NuxStellar" "User Commands"
+.SH NAME
+nuxstellar \- fast viewer for FITS, XISF and camera RAW astrophotos
+.SH SYNOPSIS
+.B nuxstellar
+.RI [ file ]
+.br
+.B nuxstellar \-\-check
+.I file
+.br
+.B nuxstellar \-\-export
+.I format input output
+.RB [ \-\-rot
+.IR degrees ]
+.RB [ \-\-stretch " " none ]
+.RB [ \-\-quality
+.IR percent ]
+.br
+.B nuxstellar \-\-version
+.SH DESCRIPTION
+Without an option,
+.B nuxstellar
+opens a window on
+.IR file ,
+from which the arrow keys go through the other images of its folder.
+The About window lists the keyboard shortcuts.
+.SH OPTIONS
+.TP
+.BI \-\-check " file"
+Read and measure an image without opening a window, and print its size, pixel
+range, star count and HFR on one line.
+.TP
+.BI \-\-export " format input output"
+Convert an image without opening a window.
+.I format
+is
+.BR jpg ", " png ", " tif " or " fits .
+JPEG and PNG get the automatic stretch; TIFF and FITS keep linear data.
+.TP
+.BI \-\-rot " degrees"
+Turn the exported image clockwise, by a multiple of 90.
+.TP
+.B \-\-stretch none
+Export JPEG and PNG without the automatic stretch.
+.TP
+.BI \-\-quality " percent"
+JPEG quality.
+.TP
+.B \-\-version
+Print the version and leave.
+.SH EXIT STATUS
+0 on success, 1 when an image cannot be read or written, or an option is wrong.
+.SH ENVIRONMENT
+.TP
+.B WINSTELLAR_CACHE_DB
+Path of the database that remembers measurements, instead of the one in the
+user's cache folder.
+.SH SEE ALSO
+.BR nuxstellar-thumbnailer (1)
+.PP
+https://winstellar.fr

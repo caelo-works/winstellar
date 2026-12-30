@@ -1,0 +1,41 @@
+Source: nuxstellar
+Section: science
+Priority: optional
+Maintainer: Caelo Works <contact@caelo.works>
+Homepage: https://winstellar.fr
+Vcs-Browser: https://github.com/caelo-works/winstellar
+Vcs-Git: https://github.com/caelo-works/winstellar.git
+Standards-Version: 4.7.2
+Rules-Requires-Root: no
+Build-Depends:
+ debhelper-compat (= 13),
+ cmake (>= 3.21),
+ ninja-build,
+ pkgconf,
+ libcaja-extension-dev,
+ libcfitsio-dev,
+ libgtest-dev <!nocheck>,
+ libkf6coreaddons-dev,
+ libkf6kio-dev,
+ libnautilus-extension-dev,
+ libnemo-extension-dev,
+ libpng-dev,
+ libpugixml-dev,
+ libraw-dev,
+ libsqlite3-dev,
+ qt6-base-dev (>= 6.5),
+ zlib1g-dev,
+
+Package: nuxstellar
+Architecture: amd64 arm64
+Depends: ${shlibs:Depends}, ${misc:Depends}, hicolor-icon-theme
+Description: fast viewer for FITS, XISF and camera RAW astrophotos
+ NuxStellar is the Linux edition of WinStellar. It opens the frames of a night
+ at the pace of the arrow keys, stretches them automatically, and measures
+ stars, HFR, FWHM, eccentricity, tilt and background. Images can be exported as
+ JPEG, PNG, 16-bit TIFF and FITS.
+ .
+ A folder table sorts frames by any header value or measurement.
+ .
+ The package also adds thumbnails to Dolphin, GNOME Files, Nemo, Caja, Thunar
+ and other file managers, and sortable columns to GNOME Files, Nemo and Caja.

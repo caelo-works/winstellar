@@ -38,3 +38,6 @@ Thumbs.db
 local/
 private/
 .claude/
+
+# Linux packages (linux/packaging/build_deb.sh)
+/dist/

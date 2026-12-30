@@ -5,6 +5,8 @@
 #                 PCManFM-Qt, COSMIC Files, and Dolphin as a fallback
 #   kde/          native Dolphin thumbnail plugin (runs in KIO's own worker)
 #   columns/      sortable columns for Nautilus, Nemo and Caja
+#   man/          manual pages
+#   packaging/    Debian and Ubuntu packages
 #   mime/         file types the desktop does not know yet
 
 include(GNUInstallDirs)

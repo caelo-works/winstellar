@@ -42,6 +42,7 @@ if(WINSTELLAR_IPO_OK)
 endif()
 
 install(TARGETS nuxstellar RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES ../man/nuxstellar.1 DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
 install(FILES works.caelo.NuxStellar.desktop
         DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 foreach(size 16 24 32 48 64 128 256)
