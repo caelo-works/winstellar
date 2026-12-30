@@ -82,6 +82,28 @@ if(NOT WIN32)
     target_compile_definitions(smoke_thumbnailer PRIVATE
         NUXSTELLAR_THUMBNAILER_PATH="$<TARGET_FILE:nuxstellar-thumbnailer>")
 
+    winstellar_add_test_exe(columns_helper columns_helper.cpp)
+    add_dependencies(columns_helper nuxstellar-columns)
+    target_link_libraries(columns_helper PRIVATE nuxstellar_frame_info)
+    target_compile_definitions(columns_helper PRIVATE
+        NUXSTELLAR_COLUMNS_PATH="$<TARGET_FILE:nuxstellar-columns>")
+
+    # The modules of Nautilus, Nemo and Caja, loaded by a stand-in for each.
+    pkg_check_modules(GMODULE QUIET IMPORTED_TARGET gmodule-2.0)
+    foreach(manager nautilus nemo caja)
+        if(TARGET ${manager}-nuxstellar)
+            string(TOUPPER ${manager} upper)
+            winstellar_add_test_exe(columns_${manager} columns_extension.cpp)
+            add_dependencies(columns_${manager} ${manager}-nuxstellar nuxstellar-columns)
+            target_include_directories(columns_${manager} PRIVATE ${CMAKE_SOURCE_DIR}/linux/columns)
+            target_link_libraries(columns_${manager} PRIVATE PkgConfig::${upper} PkgConfig::GMODULE)
+            target_compile_definitions(columns_${manager} PRIVATE
+                FM_HEADER="${manager}.h"
+                COLUMNS_MODULE_PATH="$<TARGET_FILE:${manager}-nuxstellar>"
+                NUXSTELLAR_COLUMNS_PATH="$<TARGET_FILE:nuxstellar-columns>")
+        endif()
+    endforeach()
+
     if(TARGET nuxstellar)
         # The real windows, driven without a display, plus the command line.
         find_package(Qt6 REQUIRED COMPONENTS Test)

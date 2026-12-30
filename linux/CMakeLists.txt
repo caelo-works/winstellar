@@ -4,6 +4,7 @@
 #   thumbnailer/  freedesktop thumbnailer: GNOME Files, Nemo, Caja, Thunar,
 #                 PCManFM-Qt, COSMIC Files, and Dolphin as a fallback
 #   kde/          native Dolphin thumbnail plugin (runs in KIO's own worker)
+#   columns/      sortable columns for Nautilus, Nemo and Caja
 #   mime/         file types the desktop does not know yet
 
 include(GNUInstallDirs)
@@ -21,6 +22,7 @@ target_include_directories(nuxstellar_frame_info PUBLIC common)
 target_link_libraries(nuxstellar_frame_info PUBLIC fits_core)
 
 add_subdirectory(thumbnailer)
+add_subdirectory(columns)
 if(NUXSTELLAR_BUILD_VIEWER)
     add_subdirectory(viewer)
 endif()
