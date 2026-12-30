@@ -147,23 +147,26 @@ jobs:
 
       - name: Verify the install layout
         run: |
-          DESTDIR="$PWD/stage" cmake --install build/linux
-          test -x stage/usr/bin/nuxstellar
-          test -f stage/usr/share/icons/hicolor/256x256/apps/works.caelo.NuxStellar.png
-          desktop-file-validate stage/usr/share/applications/works.caelo.NuxStellar.desktop
-          test -x stage/usr/bin/nuxstellar-thumbnailer
-          test -f stage/usr/share/thumbnailers/nuxstellar.thumbnailer
-          test -f stage/usr/share/mime/packages/nuxstellar.xml
-          find stage/usr/lib -path '*/kf6/thumbcreator/nuxstellarthumbnail.so' | grep .
-          test -x stage/usr/libexec/nuxstellar-columns
-          find stage/usr/lib -path '*/nautilus/extensions-4/libnautilus-nuxstellar.so' | grep .
-          find stage/usr/lib -path '*/nemo/extensions-3.0/libnemo-nuxstellar.so' | grep .
-          find stage/usr/lib -path '*/caja/extensions-2.0/libcaja-nuxstellar.so' | grep .
+          DESTDIR="$PWD/build/stage" cmake --install build/linux
+          test -x build/stage/usr/bin/nuxstellar
+          test -f build/stage/usr/share/icons/hicolor/256x256/apps/works.caelo.NuxStellar.png
+          desktop-file-validate build/stage/usr/share/applications/works.caelo.NuxStellar.desktop
+          test -x build/stage/usr/bin/nuxstellar-thumbnailer
+          test -f build/stage/usr/share/thumbnailers/nuxstellar.thumbnailer
+          test -f build/stage/usr/share/mime/packages/nuxstellar.xml
+          find build/stage/usr/lib -path '*/kf6/thumbcreator/nuxstellarthumbnail.so' | grep .
+          test -x build/stage/usr/libexec/nuxstellar-columns
+          find build/stage/usr/lib -path '*/nautilus/extensions-4/libnautilus-nuxstellar.so' | grep .
+          find build/stage/usr/lib -path '*/nemo/extensions-3.0/libnemo-nuxstellar.so' | grep .
+          find build/stage/usr/lib -path '*/caja/extensions-2.0/libcaja-nuxstellar.so' | grep .
 
       - name: Build the package
         # The tests have just run on the same sources.
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          # A leftover file would mark the package as built from modified sources.
+          git status --porcelain
+          test -z "$(git status --porcelain)"
           DEB_BUILD_OPTIONS=nocheck linux/packaging/build_deb.sh dist
 
       - name: Upload the package
