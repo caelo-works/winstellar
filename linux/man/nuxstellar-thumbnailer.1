@@ -1,0 +1,21 @@
+.TH NUXSTELLAR-THUMBNAILER 1 "" "NuxStellar" "User Commands"
+.SH NAME
+nuxstellar-thumbnailer \- make a thumbnail of a FITS, XISF or camera RAW image
+.SH SYNOPSIS
+.B nuxstellar-thumbnailer
+.RB [ \-s
+.IR size ]
+.I input output.png
+.SH DESCRIPTION
+Writes a stretched, reduced copy of
+.I input
+as a PNG file. File managers run this program by themselves.
+.SH OPTIONS
+.TP
+.BI \-s " size"
+Longest side of the thumbnail, in pixels.
+.SH EXIT STATUS
+0 on success, 1 when the image cannot be read or written, 2 when the command
+line is wrong.
+.SH SEE ALSO
+.BR nuxstellar (1)
