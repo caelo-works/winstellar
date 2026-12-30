@@ -1,6 +1,6 @@
 #pragma once
 
-#include "fits_core/analysis.h"
+#include "frame_info.h"
 
 #include <QString>
 #include <QStringList>
@@ -12,22 +12,20 @@
 // What the folder table knows about a file without decoding its picture.
 namespace nux {
 
-// Same columns, names and rounding as WinStellar's Explorer columns, with the
-// ones used to sort a night's frames first.
+// The file's own columns around the frame's fields, in the same order as Field.
 enum class Column {
-    Name, Stars, Hfr, HfrSd, Fwhm, Eccentricity,
-    Object, Filter, Exposure, DateObs, Gain, Offset, SensorTemp,
-    Telescope, Instrument, FocalLength, FocalRatio, FocuserPosition,
-    ImageType, BayerPattern, Software,
-    PixelMean, PixelSd, PixelMedian, PixelMad, PixelMin, PixelMax,
-    Dimensions, FileSize, Modified,
+    Name,
+#define NUX_FIELD(id, key, title, decimals, numeric, shown) id,
+#include "frame_fields.inc"
+#undef NUX_FIELD
+    FileSize, Modified,
     Count_,
 };
 inline constexpr int kColumnCount = static_cast<int>(Column::Count_);
 
 struct ColumnSpec {
     const char* title;     // English source text
-    int decimals;          // numbers: digits shown; -1 = text or integer
+    int decimals;          // see frame_fields.inc
     bool numeric;          // right-aligned
     bool shown;            // by default
 };

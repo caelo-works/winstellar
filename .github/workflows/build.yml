@@ -127,7 +127,8 @@ jobs:
             ca-certificates git g++ cmake ninja-build pkg-config locales \
             libcfitsio-dev libsqlite3-dev libpugixml-dev libraw-dev libpng-dev \
             zlib1g-dev libgtest-dev qt6-base-dev libkf6coreaddons-dev \
-            libkf6kio-dev desktop-file-utils fonts-dejavu-core
+            libkf6kio-dev desktop-file-utils fonts-dejavu-core \
+            libnautilus-extension-dev libnemo-extension-dev libcaja-extension-dev
           # The decimal-comma tests skip themselves without such a locale.
           localedef -i fr_FR -f UTF-8 fr_FR.UTF-8
 
@@ -135,7 +136,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Configure
-        run: cmake --preset linux
+        run: cmake --preset linux -DNUXSTELLAR_REQUIRE_COLUMNS=ON
 
       - name: Build
         run: cmake --build --preset linux
@@ -153,6 +154,10 @@ jobs:
           test -f stage/usr/share/thumbnailers/nuxstellar.thumbnailer
           test -f stage/usr/share/mime/packages/nuxstellar.xml
           find stage/usr/lib -path '*/kf6/thumbcreator/nuxstellarthumbnail.so' | grep .
+          test -x stage/usr/libexec/nuxstellar-columns
+          find stage/usr/lib -path '*/nautilus/extensions-4/libnautilus-nuxstellar.so' | grep .
+          find stage/usr/lib -path '*/nemo/extensions-3.0/libnemo-nuxstellar.so' | grep .
+          find stage/usr/lib -path '*/caja/extensions-2.0/libcaja-nuxstellar.so' | grep .
 
   release:
     name: Publish GitHub Release
