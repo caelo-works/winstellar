@@ -63,12 +63,15 @@ for suite in resolute trixie; do
         release "dists/$suite")
     echo "$release" | gpg --batch --clearsign --output "dists/$suite/InRelease"
 
+    # The 32-bit architectures some systems add, for Wine or Steam, are not
+    # here: without the last line, apt says so at every update.
     cat > "$suite.sources" <<END
 Types: deb
 URIs: $url
 Suites: $suite
 Components: main
 Signed-By: /etc/apt/keyrings/nuxstellar.gpg
+Architectures-Remove: i386 armhf
 END
 done
 gpg --batch --export --output nuxstellar.gpg
