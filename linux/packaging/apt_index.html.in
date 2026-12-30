@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NuxStellar packages</title>
+<style>
+:root { color-scheme: dark; }
+body { max-width: 46rem; margin: 3rem auto; padding: 0 1rem; font: 1rem/1.6 system-ui, sans-serif; color: #e2e8f0; background: #0f172a; }
+a { color: #22d3ee; }
+pre { padding: 1rem; overflow-x: auto; background: #1e293b; border-radius: .5rem; }
+</style>
+</head>
+<body>
+<h1>NuxStellar packages</h1>
+<p>The Linux edition of <a href="https://winstellar.fr">WinStellar</a>, for Ubuntu 26.04 and Debian 13, on x64 and arm64.
+Add this repository once, and new versions arrive with the updates of your system.</p>
+<pre><code>. /etc/os-release
+sudo wget -O /etc/apt/keyrings/nuxstellar.gpg @APT_URL@/nuxstellar.gpg
+sudo wget -O /etc/apt/sources.list.d/nuxstellar.sources @APT_URL@/${UBUNTU_CODENAME:-$VERSION_CODENAME}.sources
+sudo apt update
+sudo apt install nuxstellar</code></pre>
+<p>To remove everything:</p>
+<pre><code>sudo apt purge nuxstellar
+sudo rm /etc/apt/sources.list.d/nuxstellar.sources /etc/apt/keyrings/nuxstellar.gpg</code></pre>
+<p><a href="https://github.com/caelo-works/winstellar">Source code and release notes</a></p>
+</body>
+</html>
