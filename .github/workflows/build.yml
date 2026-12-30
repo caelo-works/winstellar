@@ -125,7 +125,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends \
-            ca-certificates git g++ cmake ninja-build pkg-config locales debhelper \
+            ca-certificates git build-essential cmake ninja-build pkg-config locales debhelper \
             libcfitsio-dev libsqlite3-dev libpugixml-dev libraw-dev libpng-dev \
             zlib1g-dev libgtest-dev qt6-base-dev libkf6coreaddons-dev \
             libkf6kio-dev desktop-file-utils fonts-dejavu-core \
