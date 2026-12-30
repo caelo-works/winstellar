@@ -12,10 +12,9 @@
 #include "fits_core/image_rotate.h"
 
 #include "helpers/synth_fits.h"
+#include "helpers/test_env.h"
 
 #include <gtest/gtest.h>
-
-#include <windows.h>
 
 #include <algorithm>
 #include <filesystem>
@@ -33,14 +32,12 @@ using fitsx::write_fits_export;
 
 namespace {
 
-std::wstring temp_dir_for(const wchar_t* tag) {
-    wchar_t base[MAX_PATH];
-    ::GetTempPathW(MAX_PATH, base);
-    std::wstring d = std::wstring(base) + L"winstellar_export_" + tag + L"_" +
-                     std::to_wstring(::GetCurrentProcessId());
+fs::path temp_dir_for(const std::string& tag) {
+    const fs::path d = fs::temp_directory_path() /
+                       ("winstellar_export_" + tag + "_" + std::to_string(wst::process_id()));
     std::error_code ec;
     fs::create_directories(d, ec);
-    return d + L"\\";
+    return d;
 }
 
 // A frame whose every pixel encodes its own position, plus a marker in one
@@ -75,7 +72,7 @@ FitsExportOptions basic_opts(int rot = 0, bool memfile = false) {
     return o;
 }
 
-fitsx::LoadResult load_back(const std::wstring& path) {
+fitsx::LoadResult load_back(const fs::path& path) {
     std::ifstream f(path, std::ios::binary);
     std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(f)),
                                std::istreambuf_iterator<char>());
@@ -83,11 +80,11 @@ fitsx::LoadResult load_back(const std::wstring& path) {
     return fitsx::load_from_memory(bytes.data(), bytes.size());
 }
 
-bool any_temp_left(const std::wstring& dir) {
+bool any_temp_left(const fs::path& dir) {
     std::error_code ec;
     for (const auto& e : fs::directory_iterator(dir, ec)) {
-        const std::wstring n = e.path().filename().wstring();
-        if (n.find(L".winstellar-tmp-") != std::wstring::npos) return true;
+        const std::string n = e.path().filename().string();
+        if (n.find(".winstellar-tmp-") != std::string::npos) return true;
     }
     return false;
 }
@@ -111,8 +108,8 @@ class FitsExport : public ::testing::TestWithParam<bool> {};
 
 TEST_P(FitsExport, MonoRoundTripPreservesEveryPixel) {
     const bool memfile = GetParam();
-    const auto dir = temp_dir_for(L"mono");
-    const auto dest = dir + L"out.fits";
+    const auto dir = temp_dir_for("mono");
+    const auto dest = dir / "out.fits";
 
     const FitsImage img = make_marked(7, 5);
     const auto res = write_fits_export(dest, img, basic_opts(0, memfile), {});
@@ -136,11 +133,11 @@ INSTANTIATE_TEST_SUITE_P(BothSinks, FitsExport, ::testing::Values(false, true),
                          });
 
 TEST(FitsExportRotation, EveryQuarterTurnLandsWhereTheScreenShowsIt) {
-    const auto dir = temp_dir_for(L"rot");
+    const auto dir = temp_dir_for("rot");
     const FitsImage img = make_marked(7, 5);
 
     for (int rot : {90, 180, 270}) {
-        const auto dest = dir + L"rot" + std::to_wstring(rot) + L".fits";
+        const auto dest = dir / ("rot" + std::to_string(rot) + ".fits");
         const auto res = write_fits_export(dest, img, basic_opts(rot), {});
         ASSERT_TRUE(res.success) << res.error;
 
@@ -165,8 +162,8 @@ TEST(FitsExportRotation, EveryQuarterTurnLandsWhereTheScreenShowsIt) {
 TEST(FitsExportRotation, MarkerEndsUpInTheExpectedCorner) {
     // Belt and braces on the bottom-up conjugation: a 90 degree clockwise turn
     // must move the top-left marker to the top-right.
-    const auto dir = temp_dir_for(L"marker");
-    const auto dest = dir + L"m.fits";
+    const auto dir = temp_dir_for("marker");
+    const auto dest = dir / "m.fits";
     const FitsImage img = make_marked(6, 4);
     ASSERT_TRUE(write_fits_export(dest, img, basic_opts(90), {}).success);
 
@@ -181,8 +178,8 @@ TEST(FitsExportRotation, MarkerEndsUpInTheExpectedCorner) {
 }
 
 TEST(FitsExportColour, RgbCubeKeepsPlaneOrder) {
-    const auto dir = temp_dir_for(L"rgb");
-    const auto dest = dir + L"rgb.fits";
+    const auto dir = temp_dir_for("rgb");
+    const auto dest = dir / "rgb.fits";
     const FitsImage img = make_marked(5, 3, /*rgb=*/true);
 
     const auto res = write_fits_export(dest, img, basic_opts(0), {});
@@ -203,8 +200,8 @@ TEST(FitsExportColour, RgbCubeKeepsPlaneOrder) {
 // --------------------------------------------------------- header policy ---
 
 TEST(FitsExportHeaders, StructuralKeywordsAreNotCopiedOverCfitsios) {
-    const auto dir = temp_dir_for(L"hdr");
-    const auto dest = dir + L"h.fits";
+    const auto dir = temp_dir_for("hdr");
+    const auto dest = dir / "h.fits";
 
     FitsImage img = make_marked(6, 4);
     // A source whose keyword list carries structural cards, as an XISF's
@@ -242,7 +239,11 @@ TEST(FitsExportHeaders, StructuralKeywordsAreNotCopiedOverCfitsios) {
     EXPECT_EQ(header_of(back.image, "FOCUSED"), "T");
 
     // Our own provenance.
-    EXPECT_NE(header_of(back.image, "PROGRAM").find("WinStellar"), std::string::npos);
+    #ifdef _WIN32
+    EXPECT_EQ(header_of(back.image, "PROGRAM"), "WinStellar 0.7.0-test");
+#else
+    EXPECT_EQ(header_of(back.image, "PROGRAM"), "NuxStellar 0.7.0-test");
+#endif
     EXPECT_EQ(header_of(back.image, "ROWORDER"), "BOTTOM-UP");
 
     std::error_code ec;
@@ -250,8 +251,8 @@ TEST(FitsExportHeaders, StructuralKeywordsAreNotCopiedOverCfitsios) {
 }
 
 TEST(FitsExportHeaders, RgbOutputCarriesNoBayerKeywords) {
-    const auto dir = temp_dir_for(L"rgbcfa");
-    const auto dest = dir + L"c.fits";
+    const auto dir = temp_dir_for("rgbcfa");
+    const auto dest = dir / "c.fits";
 
     FitsImage img = make_marked(6, 4, /*rgb=*/true);
     img.headers = { {"BAYERPAT", "RGGB", ""}, {"XBAYROFF", "0", ""} };
@@ -269,7 +270,7 @@ TEST(FitsExportHeaders, RgbOutputCarriesNoBayerKeywords) {
 }
 
 TEST(FitsExportHeaders, RotatingAMosaicRewritesItsBayerPattern) {
-    const auto dir = temp_dir_for(L"cfarot");
+    const auto dir = temp_dir_for("cfarot");
     FitsImage img = make_marked(6, 4);
     img.headers = { {"BAYERPAT", "RGGB", ""} };
 
@@ -277,7 +278,7 @@ TEST(FitsExportHeaders, RotatingAMosaicRewritesItsBayerPattern) {
         {0,   "RGGB"}, {90,  "GBRG"}, {180, "BGGR"}, {270, "GRBG"},
     };
     for (const auto& c : cases) {
-        const auto dest = dir + L"b" + std::to_wstring(c.rot) + L".fits";
+        const auto dest = dir / ("b" + std::to_string(c.rot) + ".fits");
         const auto res = write_fits_export(dest, img, basic_opts(c.rot), {});
         ASSERT_TRUE(res.success) << res.error;
         EXPECT_TRUE(res.carries_cfa);
@@ -294,7 +295,7 @@ TEST(FitsExportHeaders, RotatingAMosaicRewritesItsBayerPattern) {
 }
 
 TEST(FitsExportHeaders, RotationDropsOrientationDependentWcs) {
-    const auto dir = temp_dir_for(L"wcs");
+    const auto dir = temp_dir_for("wcs");
     FitsImage img = make_marked(6, 4);
     img.headers = {
         {"CTYPE1", "RA---TAN", ""}, {"CRPIX1", "512.0", ""},
@@ -303,7 +304,7 @@ TEST(FitsExportHeaders, RotationDropsOrientationDependentWcs) {
     };
 
     {   // Unrotated: astrometry is still valid, so it stays.
-        const auto dest = dir + L"w0.fits";
+        const auto dest = dir / "w0.fits";
         ASSERT_TRUE(write_fits_export(dest, img, basic_opts(0), {}).success);
         const auto back = load_back(dest);
         ASSERT_TRUE(back.success);
@@ -311,7 +312,7 @@ TEST(FitsExportHeaders, RotationDropsOrientationDependentWcs) {
         EXPECT_TRUE(has_header(back.image, "CD1_1"));
     }
     {   // Rotated: a stale solution is worse than none.
-        const auto dest = dir + L"w90.fits";
+        const auto dest = dir / "w90.fits";
         ASSERT_TRUE(write_fits_export(dest, img, basic_opts(90), {}).success);
         const auto back = load_back(dest);
         ASSERT_TRUE(back.success);
@@ -330,8 +331,8 @@ TEST(FitsExportHeaders, RotationDropsOrientationDependentWcs) {
 // ------------------------------------------------------------- integrity ---
 
 TEST(FitsExportIntegrity, CancellationLeavesNothingBehind) {
-    const auto dir = temp_dir_for(L"cancel");
-    const auto dest = dir + L"c.fits";
+    const auto dir = temp_dir_for("cancel");
+    const auto dest = dir / "c.fits";
     const FitsImage img = make_marked(64, 64, /*rgb=*/true);
 
     const auto res = write_fits_export(dest, img, basic_opts(0), [] { return true; });
@@ -345,8 +346,8 @@ TEST(FitsExportIntegrity, CancellationLeavesNothingBehind) {
 }
 
 TEST(FitsExportIntegrity, AFailedExportDoesNotDamageAnExistingFile) {
-    const auto dir = temp_dir_for(L"keep");
-    const auto dest = dir + L"existing.fits";
+    const auto dir = temp_dir_for("keep");
+    const auto dest = dir / "existing.fits";
     {
         std::ofstream f(dest, std::ios::binary);
         f << "PRECIOUS";
@@ -365,8 +366,8 @@ TEST(FitsExportIntegrity, AFailedExportDoesNotDamageAnExistingFile) {
 }
 
 TEST(FitsExportIntegrity, OverwriteReplacesTheFileWholesale) {
-    const auto dir = temp_dir_for(L"over");
-    const auto dest = dir + L"o.fits";
+    const auto dir = temp_dir_for("over");
+    const auto dest = dir / "o.fits";
     {
         std::ofstream f(dest, std::ios::binary);
         f << std::string(100000, 'x');   // deliberately longer than the export
@@ -386,8 +387,8 @@ TEST(FitsExportIntegrity, MemfileLengthIsTheFileNotTheAllocation) {
     // The memfile sink grows in 16 MB steps; writing the allocation instead of
     // the file length appends uninitialised heap that some readers accept and
     // others reject.
-    const auto dir = temp_dir_for(L"memlen");
-    const auto dest = dir + L"m.fits";
+    const auto dir = temp_dir_for("memlen");
+    const auto dest = dir / "m.fits";
     const FitsImage img = make_marked(64, 64);
     ASSERT_TRUE(write_fits_export(dest, img, basic_opts(0, /*memfile=*/true), {}).success);
 
@@ -405,13 +406,11 @@ TEST(FitsExportIntegrity, MemfileLengthIsTheFileNotTheAllocation) {
 TEST(FitsExportIntegrity, UnicodeDestinationIsHandled) {
     // A path the ANSI code page may not express must still export -- via the
     // memfile sink and a wide-path write.
-    wchar_t base[MAX_PATH];
-    ::GetTempPathW(MAX_PATH, base);
-    const std::wstring dir = std::wstring(base) + L"winstellar_\u00c9t\u00e9_" +
-                             std::to_wstring(::GetCurrentProcessId()) + L"\\";
+    const fs::path dir = fs::temp_directory_path() /
+                         (L"winstellar_\u00c9t\u00e9_" + std::to_wstring(wst::process_id()));
     std::error_code ec;
     fs::create_directories(dir, ec);
-    const auto dest = dir + L"\u661f\u7a7a.fits";
+    const auto dest = dir / L"\u661f\u7a7a.fits";
 
     const FitsImage img = make_marked(8, 6);
     const auto res = write_fits_export(dest, img, basic_opts(0), {});
@@ -426,21 +425,43 @@ TEST(FitsExportIntegrity, UnicodeDestinationIsHandled) {
     fs::remove_all(dir, ec);
 }
 
+TEST(FitsExportIntegrity, PunctuationInTheNameIsTakenLiterally) {
+    // CFITSIO's extended file name syntax gives (), [] and a leading ! a
+    // meaning. None of it may apply to a name the user picked: "M31 (2).fits"
+    // is what every file manager proposes for a second copy.
+    const auto dir = temp_dir_for("punct");
+    const FitsImage img = make_marked(8, 6);
+    for (const char* name : {"M31 (2).fits", "M31 [Ha].fits", "!M31.fits", "M31+1.fits"}) {
+        const auto dest = dir / name;
+        const auto res = write_fits_export(dest, img, basic_opts(0), {});
+        ASSERT_TRUE(res.success) << name << ": " << res.error;
+        EXPECT_TRUE(fs::exists(dest)) << name;
+        const auto back = load_back(dest);
+        ASSERT_TRUE(back.success) << name << ": " << back.error;
+        EXPECT_EQ(back.image.data, img.data) << name;
+    }
+    // Exactly the four files: no stray output under a truncated name.
+    EXPECT_EQ(std::distance(fs::directory_iterator(dir), fs::directory_iterator{}), 4);
+
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+}
+
 // ----------------------------------------------------------------- probe ---
 
 TEST(FitsSourceProbe, ReportsWhyASourceCannotBeReused) {
-    EXPECT_EQ(fitsx::probe_fits_source(L"", 0, 0), fitsx::FitsSourceStatus::NoPath);
-    EXPECT_EQ(fitsx::probe_fits_source(L"Z:\\nope\\gone.fits", 0, 0),
+    EXPECT_EQ(fitsx::probe_fits_source({}, 0, 0), fitsx::FitsSourceStatus::NoPath);
+    EXPECT_EQ(fitsx::probe_fits_source(fs::temp_directory_path() / "winstellar-gone.fits", 0, 0),
               fitsx::FitsSourceStatus::Missing);
 
-    const auto dir = temp_dir_for(L"probe");
-    const auto notfits = dir + L"x.fits";
+    const auto dir = temp_dir_for("probe");
+    const auto notfits = dir / "x.fits";
     { std::ofstream f(notfits, std::ios::binary); f << "not a fits file at all"; }
     EXPECT_EQ(fitsx::probe_fits_source(notfits, 0, 0), fitsx::FitsSourceStatus::NotFits);
 
     // A real FITS we just wrote is usable, and the dimension guard notices when
     // the file on disk stops matching what is on screen.
-    const auto good = dir + L"g.fits";
+    const auto good = dir / "g.fits";
     const FitsImage img = make_marked(9, 6);
     ASSERT_TRUE(write_fits_export(good, img, basic_opts(0), {}).success);
     EXPECT_EQ(fitsx::probe_fits_source(good, 9, 6), fitsx::FitsSourceStatus::Usable);
@@ -458,14 +479,7 @@ TEST(FitsSourceProbe, ReportsWhyASourceCannotBeReused) {
 
 namespace {
 
-std::string narrow_path(const std::wstring& w) {
-    std::string s;
-    s.reserve(w.size());
-    for (wchar_t c : w) s.push_back(static_cast<char>(c));
-    return s;
-}
-
-std::vector<uint8_t> read_all(const std::wstring& p) {
+std::vector<uint8_t> read_all(const fs::path& p) {
     std::ifstream f(p, std::ios::binary);
     return std::vector<uint8_t>((std::istreambuf_iterator<char>(f)),
                                 std::istreambuf_iterator<char>());
@@ -474,11 +488,11 @@ std::vector<uint8_t> read_all(const std::wstring& p) {
 }  // namespace
 
 TEST(FitsExportFromSource, UnrotatedExportIsAByteForByteCopy) {
-    const auto dir = temp_dir_for(L"srccopy");
-    const auto src = dir + L"src.fits";
+    const auto dir = temp_dir_for("srccopy");
+    const auto src = dir / "src.fits";
     std::vector<uint16_t> px(6 * 4);
     for (size_t i = 0; i < px.size(); ++i) px[i] = static_cast<uint16_t>(i * 1000);
-    ASSERT_FALSE(wst::write_synth_fits_u16(narrow_path(src), 6, 4, px,
+    ASSERT_FALSE(wst::write_synth_fits_u16(src.string(), 6, 4, px,
                                            {{"OBJECT", "M31"}, {"BAYERPAT", "RGGB"}},
                                            {{"EXPTIME", 300.0}}).empty());
 
@@ -488,7 +502,7 @@ TEST(FitsExportFromSource, UnrotatedExportIsAByteForByteCopy) {
     o.expect_width = 6;
     o.expect_height = 4;
 
-    const auto dest = dir + L"out.fits";
+    const auto dest = dir / "out.fits";
     const auto res = write_fits_export(dest, FitsImage{}, o, {});
     ASSERT_TRUE(res.success) << res.error;
     EXPECT_EQ(res.path, FitsExportPath::VerbatimCopy);
@@ -500,8 +514,8 @@ TEST(FitsExportFromSource, UnrotatedExportIsAByteForByteCopy) {
 }
 
 TEST(FitsExportFromSource, RotatedExportKeepsTheMosaicBitDepthAndKeywords) {
-    const auto dir = temp_dir_for(L"srcrot");
-    const auto src = dir + L"src.fits";
+    const auto dir = temp_dir_for("srcrot");
+    const auto src = dir / "src.fits";
 
     // Each pixel encodes its own CFA colour, so a mosaic that moves without its
     // pattern being rewritten is detectable.
@@ -511,7 +525,7 @@ TEST(FitsExportFromSource, RotatedExportKeepsTheMosaicBitDepthAndKeywords) {
         for (int x = 0; x < W; ++x)
             px[static_cast<size_t>(y) * W + x] =
                 static_cast<uint16_t>(1000 + y * 10 + x);
-    ASSERT_FALSE(wst::write_synth_fits_u16(narrow_path(src), W, H, px,
+    ASSERT_FALSE(wst::write_synth_fits_u16(src.string(), W, H, px,
                                            {{"OBJECT", "M31"}, {"BAYERPAT", "RGGB"},
                                             {"IMAGETYP", "LIGHT"}},
                                            {{"EXPTIME", 300.0}, {"GAIN", 120.0}}).empty());
@@ -522,7 +536,7 @@ TEST(FitsExportFromSource, RotatedExportKeepsTheMosaicBitDepthAndKeywords) {
     o.expect_width = W;
     o.expect_height = H;
 
-    const auto dest = dir + L"out.fits";
+    const auto dest = dir / "out.fits";
     const auto res = write_fits_export(dest, FitsImage{}, o, {});
     ASSERT_TRUE(res.success) << res.error;
     EXPECT_EQ(res.path, FitsExportPath::SourceReencode);
@@ -550,12 +564,12 @@ TEST(FitsExportFromSource, RotatedExportKeepsTheMosaicBitDepthAndKeywords) {
 }
 
 TEST(FitsExportFromSource, PixelsSurviveTheRotationExactly) {
-    const auto dir = temp_dir_for(L"srcpix");
-    const auto src = dir + L"src.fits";
+    const auto dir = temp_dir_for("srcpix");
+    const auto src = dir / "src.fits";
     const int W = 5, H = 3;
     std::vector<uint16_t> px(static_cast<size_t>(W) * H);
     for (size_t i = 0; i < px.size(); ++i) px[i] = static_cast<uint16_t>(7 + i * 13);
-    ASSERT_FALSE(wst::write_synth_fits_u16(narrow_path(src), W, H, px, {}, {}).empty());
+    ASSERT_FALSE(wst::write_synth_fits_u16(src.string(), W, H, px, {}, {}).empty());
 
     // What the viewer shows for that file, so the expected result can be derived
     // independently of the writer.
@@ -568,7 +582,7 @@ TEST(FitsExportFromSource, PixelsSurviveTheRotationExactly) {
     o.expect_width = W;
     o.expect_height = H;
 
-    const auto dest = dir + L"out.fits";
+    const auto dest = dir / "out.fits";
     ASSERT_TRUE(write_fits_export(dest, FitsImage{}, o, {}).success);
 
     const auto back = load_back(dest);
@@ -587,10 +601,10 @@ TEST(FitsExportFromSource, PixelsSurviveTheRotationExactly) {
 }
 
 TEST(FitsExportFromSource, AChangedSourceFallsBackToTheImage) {
-    const auto dir = temp_dir_for(L"srcchg");
-    const auto src = dir + L"src.fits";
+    const auto dir = temp_dir_for("srcchg");
+    const auto src = dir / "src.fits";
     std::vector<uint16_t> px(6 * 4, 100);
-    ASSERT_FALSE(wst::write_synth_fits_u16(narrow_path(src), 6, 4, px, {}, {}).empty());
+    ASSERT_FALSE(wst::write_synth_fits_u16(src.string(), 6, 4, px, {}, {}).empty());
 
     FitsExportOptions o = basic_opts(0);
     o.mode = fitsx::FitsExportMode::Auto;
@@ -599,7 +613,7 @@ TEST(FitsExportFromSource, AChangedSourceFallsBackToTheImage) {
     o.expect_height = 9;
 
     const FitsImage img = make_marked(9, 9);
-    const auto dest = dir + L"out.fits";
+    const auto dest = dir / "out.fits";
     const auto res = write_fits_export(dest, img, o, {});
     ASSERT_TRUE(res.success) << res.error;
     EXPECT_EQ(res.path, FitsExportPath::FromImage)
@@ -614,16 +628,16 @@ TEST(FitsExportFromSource, AChangedSourceFallsBackToTheImage) {
 }
 
 TEST(FitsExportFromSource, MissingSourceFallsBackAndFromSourceOnlyRefuses) {
-    const auto dir = temp_dir_for(L"srcgone");
+    const auto dir = temp_dir_for("srcgone");
     FitsExportOptions o = basic_opts(0);
-    o.source_path = dir + L"never-existed.fits";
+    o.source_path = dir / "never-existed.fits";
     o.expect_width = 8;
     o.expect_height = 6;
 
     const FitsImage img = make_marked(8, 6);
 
     o.mode = fitsx::FitsExportMode::Auto;
-    const auto dest = dir + L"a.fits";
+    const auto dest = dir / "a.fits";
     const auto fallback = write_fits_export(dest, img, o, {});
     ASSERT_TRUE(fallback.success) << fallback.error;
     EXPECT_EQ(fallback.path, FitsExportPath::FromImage);
@@ -632,20 +646,20 @@ TEST(FitsExportFromSource, MissingSourceFallsBackAndFromSourceOnlyRefuses) {
     // The strict mode is what the UI uses once the user has declined the
     // fallback: it must not quietly write something else.
     o.mode = fitsx::FitsExportMode::FromSourceOnly;
-    const auto strict = write_fits_export(dir + L"b.fits", img, o, {});
+    const auto strict = write_fits_export(dir / "b.fits", img, o, {});
     EXPECT_FALSE(strict.success);
     EXPECT_FALSE(strict.error.empty());
-    EXPECT_FALSE(fs::exists(dir + L"b.fits"));
+    EXPECT_FALSE(fs::exists(dir / "b.fits"));
 
     std::error_code ec;
     fs::remove_all(dir, ec);
 }
 
 TEST(FitsExportFromSource, UnknownBayerPatternRefusesToRotate) {
-    const auto dir = temp_dir_for(L"srcxtrans");
-    const auto src = dir + L"src.fits";
+    const auto dir = temp_dir_for("srcxtrans");
+    const auto src = dir / "src.fits";
     std::vector<uint16_t> px(6 * 4, 42);
-    ASSERT_FALSE(wst::write_synth_fits_u16(narrow_path(src), 6, 4, px,
+    ASSERT_FALSE(wst::write_synth_fits_u16(src.string(), 6, 4, px,
                                            {{"BAYERPAT", "XTRANS"}}, {}).empty());
 
     // Rotating a mosaic whose pattern we cannot name would ship a file that

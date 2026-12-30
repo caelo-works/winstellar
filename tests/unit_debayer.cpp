@@ -96,6 +96,35 @@ TEST(Debayer, ConstantPerColorReconstructsExactly) {
 }
 
 // --------------------------------------------------------------------------
+//  Half-resolution demosaic (thumbnails)
+// --------------------------------------------------------------------------
+
+TEST(DebayerHalf, EveryPatternAndOriginPutsColoursInTheRightPlane) {
+    // Paint a field with the colour the bilinear demosaic assigns to each site,
+    // then check the half-size version recovers the same three constants. Odd
+    // dimensions on purpose: the last row and column must simply be dropped.
+    const int w = 7, h = 5;
+    const float kColour[3] = {100.0f, 200.0f, 50.0f};
+    for (BayerPattern p : {BayerPattern::RGGB, BayerPattern::BGGR, BayerPattern::GRBG, BayerPattern::GBRG})
+        for (int xoff : {0, 1}) for (int yoff : {0, 1}) {
+            std::vector<float> cfa(static_cast<size_t>(w) * h), r, g, b;
+            for (size_t i = 0; i < cfa.size(); ++i) {
+                std::vector<float> probe(cfa.size(), 0.0f);
+                probe[i] = 1.0f;   // a lone pixel stays at 1 only in its own plane
+                fitsx::debayer_bilinear(probe, w, h, p, xoff, yoff, r, g, b);
+                cfa[i] = kColour[r[i] == 1.0f ? 0 : g[i] == 1.0f ? 1 : 2];
+            }
+            fitsx::debayer_half(cfa, w, h, p, xoff, yoff, r, g, b);
+            ASSERT_EQ(r.size(), 6u);
+            for (size_t i = 0; i < r.size(); ++i) {
+                EXPECT_FLOAT_EQ(r[i], 100.0f);
+                EXPECT_FLOAT_EQ(g[i], 200.0f);
+                EXPECT_FLOAT_EQ(b[i], 50.0f);
+            }
+        }
+}
+
+// --------------------------------------------------------------------------
 //  Gray-world balance
 // --------------------------------------------------------------------------
 

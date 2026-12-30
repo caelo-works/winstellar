@@ -54,7 +54,7 @@ std::vector<uint8_t> make_synth_xisf(int width, int height,
 
     // Now patch the placeholder with the real offset (kPrefix + xml length).
     const uint64_t pixel_offset = kPrefix + xml_str.size();
-    char real_offset[kOffsetDigits + 1];
+    char real_offset[32];
     std::snprintf(real_offset, sizeof(real_offset), "%010llu",
                   static_cast<unsigned long long>(pixel_offset));
     const size_t pos = xml_str.find(kOffsetPlaceholder);
@@ -101,7 +101,7 @@ std::vector<uint8_t> make_synth_xisf_rgb(int width, int height,
     std::string xml_str = xml.str();
 
     const uint64_t pixel_offset = kPrefix + xml_str.size();
-    char real_offset[kOffsetDigits + 1];
+    char real_offset[32];
     std::snprintf(real_offset, sizeof(real_offset), "%010llu",
                   static_cast<unsigned long long>(pixel_offset));
     const size_t pos = xml_str.find(kOffsetPlaceholder);

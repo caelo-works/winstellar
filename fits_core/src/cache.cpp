@@ -1,12 +1,12 @@
 #include "fits_core/cache.h"
 
-#include <windows.h>
-#include <shlobj.h>
+#include "platform.h"
 
 #include <sqlite3.h>
 
 #include <cstdint>
 #include <cstdlib>
+#include <ctime>
 #include <string>
 #include <vector>
 
@@ -110,31 +110,6 @@ constexpr const char* kUpsertSql =
     " pix_mean, pix_stddev, pix_median, pix_mad, pix_min, pix_min_count, pix_max, pix_max_count)"
     " VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17);";
 
-std::wstring resolve_db_path() {
-    // Test/CI override: WINSTELLAR_CACHE_DB lets the test suite point the
-    // singleton at a per-test scratch file so it never touches the user's
-    // real %LOCALAPPDATA%\WinStellar\analysis_cache.db.
-    if (const wchar_t* override_ = _wgetenv(L"WINSTELLAR_CACHE_DB"); override_ && *override_) {
-        return override_;
-    }
-    const wchar_t* la = _wgetenv(L"LOCALAPPDATA");
-    if (!la || !*la) return {};
-    std::wstring dir = std::wstring(la) + L"\\WinStellar";
-    ::CreateDirectoryW(dir.c_str(), nullptr);  // OK if it already exists
-    return dir + L"\\analysis_cache.db";
-}
-
-std::string wide_to_utf8(const std::wstring& w) {
-    if (w.empty()) return {};
-    int n = ::WideCharToMultiByte(CP_UTF8, 0, w.c_str(),
-                                   static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
-    if (n <= 0) return {};
-    std::string out(static_cast<size_t>(n), '\0');
-    ::WideCharToMultiByte(CP_UTF8, 0, w.c_str(), static_cast<int>(w.size()),
-                          out.data(), n, nullptr, nullptr);
-    return out;
-}
-
 }  // namespace
 
 AnalysisCache& AnalysisCache::instance() {
@@ -154,7 +129,7 @@ void AnalysisCache::ensure_open() {
     if (open_attempted_) return;
     open_attempted_ = true;
 
-    const std::string path = wide_to_utf8(resolve_db_path());
+    const std::string path = platform::to_utf8(platform::cache_db_path());
     if (path.empty()) return;
 
     if (sqlite3_open_v2(path.c_str(), &db_,

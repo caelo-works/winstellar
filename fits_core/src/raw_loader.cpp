@@ -1,5 +1,7 @@
 #include "fits_core/raw_loader.h"
 
+#include "number_text.h"
+
 #include <libraw/libraw.h>
 
 #include <algorithm>
@@ -17,9 +19,7 @@ namespace fitsx {
 namespace {
 
 std::string fmt_g(double v) {
-    char b[32];
-    std::snprintf(b, sizeof(b), "%.6g", v);
-    return std::string(b);
+    return format_general(v, 6);
 }
 
 std::string fmt_i(long v) {
@@ -37,7 +37,7 @@ std::string iso8601(time_t t) {
 #else
     if (!gmtime_r(&t, &tm)) return {};
 #endif
-    char b[32];
+    char b[80];   // room for any int, so the compiler can prove it fits
     std::snprintf(b, sizeof(b), "%04d-%02d-%02dT%02d:%02d:%02d",
                   tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
                   tm.tm_hour, tm.tm_min, tm.tm_sec);

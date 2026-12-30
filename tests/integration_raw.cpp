@@ -16,11 +16,8 @@ namespace {
 // synthesized cheaply. Point WINSTELLAR_NEF at one to run them; CI (which has
 // no RAW in-tree) skips. Locally this is set to the testset's DSC_0026.NEF.
 std::string raw_test_path() {
-    size_t len = 0;
-    char buf[1024] = {0};
-    if (getenv_s(&len, buf, sizeof buf, "WINSTELLAR_NEF") == 0 && len > 1)
-        return std::string(buf);
-    return {};
+    const char* p = std::getenv("WINSTELLAR_NEF");
+    return p ? std::string(p) : std::string();
 }
 
 std::vector<uint8_t> read_file(const std::string& p) {

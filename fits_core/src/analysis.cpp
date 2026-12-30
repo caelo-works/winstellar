@@ -3,6 +3,8 @@
 #include "fits_core/pixmath.h"
 #include "fits_core/stats.h"
 
+#include "platform.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -714,16 +716,11 @@ std::string compute_cache_key(const void* buffer, size_t size) noexcept {
     return std::string(out, 32);
 }
 
-std::string compute_cache_key_from_file(const wchar_t* utf16_path) {
-    if (!utf16_path) return {};
-    FILE* f = nullptr;
-    if (_wfopen_s(&f, utf16_path, L"rb") != 0 || !f) return {};
-    // 64-bit size (std::ftell is 32-bit long on Windows -> wraps for >= 2 GB
-    // files, poisoning the cache key's size component).
-    if (_fseeki64(f, 0, SEEK_END) != 0) { std::fclose(f); return {}; }
-    const long long sz = _ftelli64(f);
+std::string compute_cache_key_from_file(const std::filesystem::path& path) {
+    std::FILE* f = platform::open_read(path);
+    if (!f) return {};
+    const long long sz = platform::file_size(f);
     if (sz <= 0) { std::fclose(f); return {}; }
-    _fseeki64(f, 0, SEEK_SET);
     // Sample the same prefix compute_cache_key folds in (kCacheKeySampleBytes),
     // so this key matches the one the Explorer property handler derives for the
     // same file. Heap-allocated (64 KB is too large for the stack).

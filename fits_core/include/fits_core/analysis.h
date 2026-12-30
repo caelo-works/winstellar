@@ -3,6 +3,8 @@
 #include "fits_image.h"
 
 #include <cstdint>
+#include <filesystem>
+#include <string>
 #include <vector>
 
 namespace fitsx {
@@ -125,6 +127,6 @@ std::string compute_cache_key(const void* buffer, size_t size) noexcept;
 
 // Convenience wrapper for the standalone viewer: opens the file, hashes its
 // first 8 KB, returns the stable cache key. Empty string on any I/O error.
-std::string compute_cache_key_from_file(const wchar_t* utf16_path);
+std::string compute_cache_key_from_file(const std::filesystem::path& path);
 
 }  // namespace fitsx

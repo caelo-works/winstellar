@@ -54,4 +54,11 @@ struct XisfParseResult {
 // to a later iteration. Returns LoadResult mirroring fits_loader.h.
 [[nodiscard]] LoadResult load_xisf_from_memory(const void* buffer, size_t size);
 
+// Decode the pixels an already parsed header describes. h.pixel_offset is
+// relative to `buffer`.
+[[nodiscard]] LoadResult decode_xisf_pixels(const XisfHeaderInfo& h, const void* buffer, size_t size);
+
+// Bytes per sample on disk; 0 for an unknown format.
+[[nodiscard]] size_t xisf_sample_bytes(PixelType t) noexcept;
+
 }  // namespace fitsx

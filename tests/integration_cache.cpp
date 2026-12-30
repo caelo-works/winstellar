@@ -1,9 +1,10 @@
 #include "fits_core/cache.h"
 #include "fits_core/analysis.h"
 
+#include "helpers/test_env.h"
+
 #include <gtest/gtest.h>
 
-#include <windows.h>
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>
@@ -21,17 +22,17 @@ namespace {
 class CacheEnvironment : public ::testing::Environment {
 public:
     void SetUp() override {
-        wchar_t base[MAX_PATH];
-        ::GetTempPathW(MAX_PATH, base);
-        path_ = fs::path(base) / "winstellar_test_cache.db";
+        // Per process: ctest runs each case in its own process, in parallel.
+        path_ = fs::temp_directory_path() /
+                ("winstellar_test_cache_" + std::to_string(wst::process_id()) + ".db");
         std::error_code ec;
         fs::remove(path_, ec);
-        _wputenv_s(L"WINSTELLAR_CACHE_DB", path_.wstring().c_str());
+        wst::set_env_path("WINSTELLAR_CACHE_DB", path_);
     }
     void TearDown() override {
         std::error_code ec;
         fs::remove(path_, ec);
-        _wputenv_s(L"WINSTELLAR_CACHE_DB", L"");
+        wst::set_env_path("WINSTELLAR_CACHE_DB", {});
     }
 private:
     fs::path path_;
@@ -129,7 +130,7 @@ TEST(CacheKey, MatchesAcrossCallersSharingPrefixAndSize) {
 }
 
 TEST(CacheKey, ChangesWithSizeAndContent) {
-    std::vector<uint8_t> a(2000, 0x11);
+    std::vector<uint8_t> a(2001, 0x11);   // one spare byte for the 2001 case below
     const std::string base = fitsx::compute_cache_key(a.data(), 2000);
 
     // Same bytes, different declared size.

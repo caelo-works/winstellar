@@ -4,12 +4,15 @@
 #include "fits_core/fits_debayer.h"
 #include "fits_core/image_rotate.h"
 
-#include <windows.h>
+#include "number_text.h"
+#include "platform.h"
 
 #include <fitsio.h>
 
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -38,74 +41,12 @@ std::string cfitsio_error(int status) {
     return std::string(buf);
 }
 
-// CFITSIO opens files with fopen and a narrow path, so a wide path has to
-// survive a round trip through the ANSI code page or it cannot be used at all.
-// Returns false when any character would be substituted.
-bool ansi_path(const std::wstring& w, std::string& out) {
-    if (w.empty()) return false;
-    BOOL used_default = FALSE;
-    const int n = ::WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS,
-                                        w.c_str(), static_cast<int>(w.size()),
-                                        nullptr, 0, nullptr, &used_default);
-    if (n <= 0 || used_default) return false;
-    std::string narrow(static_cast<size_t>(n), '\0');
-    ::WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS,
-                          w.c_str(), static_cast<int>(w.size()),
-                          narrow.data(), n, nullptr, &used_default);
-    if (used_default) return false;
-
-    // Round-trip: a code page can map two different wide chars onto one byte
-    // without setting used_default.
-    const int back = ::MultiByteToWideChar(CP_ACP, 0, narrow.data(), n, nullptr, 0);
-    if (back <= 0) return false;
-    std::wstring wide_again(static_cast<size_t>(back), L'\0');
-    ::MultiByteToWideChar(CP_ACP, 0, narrow.data(), n, wide_again.data(), back);
-    if (wide_again != w) return false;
-
-    out = std::move(narrow);
-    return true;
-}
-
-std::wstring dir_of(const std::wstring& p) {
-    const size_t slash = p.find_last_of(L"\\/");
-    return (slash == std::wstring::npos) ? std::wstring() : p.substr(0, slash + 1);
-}
-
-// Temp name in the DESTINATION directory, so the rename stays on one volume and
-// is therefore atomic. The pid+tick suffix keeps two instances exporting into
-// the same folder from deleting each other's temp file.
-std::wstring temp_sibling(const std::wstring& dest) {
-    wchar_t suffix[64];
-    ::swprintf_s(suffix, L".winstellar-tmp-%lu-%llu",
-                 static_cast<unsigned long>(::GetCurrentProcessId()),
-                 static_cast<unsigned long long>(::GetTickCount64()));
-    return dest + suffix;
-}
-
 // Owns the buffer CFITSIO's memkeep driver hands back -- fits_close_file does
 // NOT free it, on any path including the error ones.
 struct MemBuf {
     void* p = nullptr;
     ~MemBuf() { if (p) std::free(p); }
 };
-
-bool write_all(const std::wstring& path, const void* data, size_t size) {
-    HANDLE h = ::CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr,
-                             CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return false;
-    const auto* p = static_cast<const uint8_t*>(data);
-    size_t left = size;
-    bool ok = true;
-    while (left > 0) {
-        const DWORD chunk = static_cast<DWORD>(std::min<size_t>(left, 4u << 20));
-        DWORD wrote = 0;
-        if (!::WriteFile(h, p, chunk, &wrote, nullptr) || wrote != chunk) { ok = false; break; }
-        p += wrote;
-        left -= wrote;
-    }
-    ::CloseHandle(h);
-    return ok;
-}
 
 bool cancelled(const std::function<bool()>& f) { return f && f(); }
 
@@ -175,15 +116,10 @@ bool parse_ll(const std::string& s, long long& out) {
 
 bool parse_double_fits(const std::string& s, double& out) {
     if (s.empty()) return false;
-    // FITS allows a 'D' exponent (1.5D3); strtod does not.
+    // FITS allows a 'D' exponent (1.5D3); the parser does not.
     std::string t = s;
     for (char& c : t) if (c == 'D' || c == 'd') c = 'E';
-    char* end = nullptr;
-    errno = 0;
-    const double v = std::strtod(t.c_str(), &end);
-    if (errno != 0 || end != t.c_str() + t.size()) return false;
-    out = v;
-    return true;
+    return parse_double_prefix(t, out) == t.size();
 }
 
 void write_history(fitsfile* fp, const std::string& text, int* status) {
@@ -250,11 +186,14 @@ struct Sink {
     size_t      buf_size = 0;
 };
 
-bool open_sink(Sink& sink, const std::wstring& temp_path, bool force_memfile,
+bool open_sink(Sink& sink, const std::filesystem::path& temp_path, bool force_memfile,
                fitsfile** fp, int* status) {
-    if (!force_memfile && ansi_path(temp_path, sink.narrow)) {
+    if (!force_memfile && platform::cfitsio_path(temp_path, sink.narrow)) {
         sink.memfile = false;
-        return fits_create_file(fp, sink.narrow.c_str(), status) == 0;
+        // The diskfile variant takes the name literally. fits_create_file parses
+        // it, so "M31 (2).fits" or "M31 [Ha].fits" would be read as a template
+        // or a compression spec and the export would fail.
+        return fits_create_diskfile(fp, sink.narrow.c_str(), status) == 0;
     }
     sink.memfile = true;
     sink.buf_size = 64u << 10;
@@ -269,7 +208,7 @@ bool open_sink(Sink& sink, const std::wstring& temp_path, bool force_memfile,
 // Close the CFITSIO handle and, for tier 2, flush the bytes to the wide path.
 // The memfile buffer is ALLOCATED size, not file length -- writing all of it
 // appends uninitialised heap past the last 2880-byte block.
-bool close_sink(Sink& sink, fitsfile* fp, const std::wstring& temp_path, int* status) {
+bool close_sink(Sink& sink, fitsfile* fp, const std::filesystem::path& temp_path, int* status) {
     if (!sink.memfile) {
         fits_close_file(fp, status);
         return *status == 0;
@@ -283,7 +222,7 @@ bool close_sink(Sink& sink, fitsfile* fp, const std::wstring& temp_path, int* st
     const size_t length = static_cast<size_t>(dataend);
     fits_close_file(fp, status);
     if (*status != 0 || length == 0 || length > sink.buf_size) return false;
-    return write_all(temp_path, sink.buf.p, length);
+    return platform::write_all(temp_path, sink.buf.p, length);
 }
 
 }  // namespace
@@ -359,16 +298,15 @@ FitsSourceStatus inspect_open_source(fitsfile* fp, int expect_width, int expect_
 
 }  // namespace
 
-FitsSourceStatus probe_fits_source(const std::wstring& path,
+FitsSourceStatus probe_fits_source(const std::filesystem::path& path,
                                    int expect_width, int expect_height,
                                    int display_rotation_deg) {
     if (path.empty()) return FitsSourceStatus::NoPath;
 
-    const DWORD attr = ::GetFileAttributesW(path.c_str());
-    if (attr == INVALID_FILE_ATTRIBUTES) return FitsSourceStatus::Missing;
+    if (!platform::file_exists(path)) return FitsSourceStatus::Missing;
 
     std::string narrow;
-    if (!ansi_path(path, narrow)) return FitsSourceStatus::Unreadable;
+    if (!platform::cfitsio_path(path, narrow)) return FitsSourceStatus::Unreadable;
 
     fitsfile* fp = nullptr;
     int status = 0;
@@ -389,7 +327,7 @@ namespace {
 // Write the in-memory (debayered, white-balanced) image. This is the fallback:
 // it is a faithful record of what the viewer holds, but it is NOT the user's
 // original mosaic, and the HISTORY says so.
-FitsExportResult write_from_image(const std::wstring& temp_path,
+FitsExportResult write_from_image(const std::filesystem::path& temp_path,
                                   const FitsImage& img,
                                   const FitsExportOptions& opt,
                                   const std::function<bool()>& is_cancelled) {
@@ -474,13 +412,13 @@ FitsExportResult write_from_image(const std::wstring& temp_path,
     fits_update_key(fp, TSTRING, const_cast<char*>("ROWORDER"),
                     const_cast<char*>("BOTTOM-UP"),
                     const_cast<char*>("row order of this array"), &status);
-    const std::string prog = "WinStellar " + opt.app_version;
+    const std::string prog = std::string(platform::kProductName) + " " + opt.app_version;
     fits_update_key(fp, TSTRING, const_cast<char*>("PROGRAM"),
                     const_cast<char*>(prog.c_str()),
                     const_cast<char*>("file written by"), &status);
     fits_write_date(fp, &status);
 
-    write_history(fp, "WinStellar " + opt.app_version + " export from " +
+    write_history(fp, prog + " export from " +
                       (opt.source_name.empty() ? std::string("(unnamed)") : opt.source_name),
                   &status);
     if (rotated)
@@ -517,14 +455,14 @@ FitsExportResult write_from_image(const std::wstring& temp_path,
 // Re-encode the ORIGINAL array from the source file: original mosaic, original
 // BITPIX, original keywords. Only reached when the frame is rotated -- an
 // unrotated export is a byte copy, which is strictly more faithful.
-FitsExportResult write_from_source(const std::wstring& temp_path,
+FitsExportResult write_from_source(const std::filesystem::path& temp_path,
                                    const FitsExportOptions& opt,
                                    const std::function<bool()>& is_cancelled) {
     FitsExportResult res;
     res.path = FitsExportPath::SourceReencode;
 
     std::string src_narrow;
-    if (!ansi_path(opt.source_path, src_narrow)) {
+    if (!platform::cfitsio_path(opt.source_path, src_narrow)) {
         res.error = "The source path cannot be opened for re-reading.";
         return res;
     }
@@ -687,12 +625,12 @@ FitsExportResult write_from_source(const std::wstring& temp_path,
         }
     }
 
-    const std::string prog = "WinStellar " + opt.app_version;
+    const std::string prog = std::string(platform::kProductName) + " " + opt.app_version;
     fits_update_key(out, TSTRING, const_cast<char*>("PROGRAM"),
                     const_cast<char*>(prog.c_str()),
                     const_cast<char*>("file written by"), &status);
     fits_write_date(out, &status);
-    write_history(out, "WinStellar " + opt.app_version + " export from " +
+    write_history(out, prog + " export from " +
                        (opt.source_name.empty() ? std::string("(unnamed)") : opt.source_name),
                   &status);
     write_history(out, "rotated " + std::to_string(opt.display_rotation_deg) +
@@ -721,7 +659,7 @@ FitsExportResult write_from_source(const std::wstring& temp_path,
 
 }  // namespace
 
-FitsExportResult write_fits_export(const std::wstring& dest_path,
+FitsExportResult write_fits_export(const std::filesystem::path& dest_path,
                                    const FitsImage& img,
                                    const FitsExportOptions& opt,
                                    const std::function<bool()>& is_cancelled) {
@@ -732,7 +670,7 @@ FitsExportResult write_fits_export(const std::wstring& dest_path,
         return res;
     }
 
-    const std::wstring temp = temp_sibling(dest_path);
+    const std::filesystem::path temp = platform::temp_sibling(dest_path);
 
     // Prefer the source file. The in-memory image has been debayered and white
     // balanced and the CFA buffer freed, so it is no longer the user's mosaic.
@@ -744,15 +682,15 @@ FitsExportResult write_fits_export(const std::wstring& dest_path,
     if (use_source && opt.display_rotation_deg % 360 == 0) {
         // Nothing is more faithful than the original bytes, and it is instant
         // even on a 700 MB master.
-        if (::CopyFileW(opt.source_path.c_str(), temp.c_str(), TRUE)) {
-            if (::MoveFileExW(temp.c_str(), dest_path.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+        if (platform::copy_to_new(opt.source_path, temp)) {
+            if (platform::move_replace(temp, dest_path)) {
                 res.success = true;
                 res.path = FitsExportPath::VerbatimCopy;
                 res.carries_cfa = true;
                 return res;
             }
         }
-        ::DeleteFileW(temp.c_str());
+        platform::remove_file(temp);
         if (opt.mode == FitsExportMode::FromSourceOnly) {
             res.error = "Could not copy the source file to the destination.";
             return res;
@@ -763,7 +701,7 @@ FitsExportResult write_fits_export(const std::wstring& dest_path,
     if (use_source) {
         res = write_from_source(temp, opt, is_cancelled);
         if (!res.success && !res.cancelled && opt.mode == FitsExportMode::Auto) {
-            ::DeleteFileW(temp.c_str());
+            platform::remove_file(temp);
             res = write_from_image(temp, img, opt, is_cancelled);
         }
     } else if (opt.mode == FitsExportMode::FromSourceOnly) {
@@ -774,11 +712,11 @@ FitsExportResult write_fits_export(const std::wstring& dest_path,
     }
 
     if (!res.success) {
-        ::DeleteFileW(temp.c_str());
+        platform::remove_file(temp);
         return res;
     }
-    if (!::MoveFileExW(temp.c_str(), dest_path.c_str(), MOVEFILE_REPLACE_EXISTING)) {
-        ::DeleteFileW(temp.c_str());
+    if (!platform::move_replace(temp, dest_path)) {
+        platform::remove_file(temp);
         res.success = false;
         res.error = "Could not replace the destination file.";
         return res;

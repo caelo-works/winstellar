@@ -41,6 +41,8 @@ endfunction()
 # ---------- Phase 1: unit tests (pure math/parsing, no I/O) ----------------
 winstellar_add_test_exe(unit_stretch    unit_stretch.cpp)
 winstellar_add_test_exe(unit_headers    unit_headers.cpp)
+winstellar_add_test_exe(unit_locale     unit_locale.cpp)
+target_include_directories(unit_locale PRIVATE ${CMAKE_SOURCE_DIR}/fits_core/src)
 winstellar_add_test_exe(unit_xisf_magic unit_xisf_magic.cpp)
 winstellar_add_test_exe(unit_cache_key  unit_cache_key.cpp)
 winstellar_add_test_exe(unit_debayer    unit_debayer.cpp)
@@ -66,11 +68,18 @@ target_include_directories(unit_update_info PRIVATE ${CMAKE_SOURCE_DIR}/viewer/s
 
 # ---------- Phase 2: integration tests (file/buffer I/O) -------------------
 winstellar_add_test_exe(integration_fits_loader integration_fits_loader.cpp)
+winstellar_add_test_exe(integration_preview integration_preview.cpp)
 winstellar_add_test_exe(integration_xisf        integration_xisf.cpp)
 winstellar_add_test_exe(integration_raw         integration_raw.cpp)
 winstellar_add_test_exe(integration_analysis    integration_analysis.cpp)
 winstellar_add_test_exe(integration_cache       integration_cache.cpp)
 winstellar_add_test_exe(integration_fits_export integration_fits_export.cpp)
+
+if(NOT WIN32)
+    return()
+endif()
+
+# The remaining phases drive the Windows binaries (viewer, shell extension).
 
 # ---------- Phase 3: shell-extension DLL smoke ----------------------------
 # Runs after the DLL is built; locates it via $<TARGET_FILE:WinStellarShellExt>

@@ -1,9 +1,6 @@
-find_package(unofficial-sqlite3 CONFIG REQUIRED)
-find_package(pugixml CONFIG REQUIRED)
-find_package(libraw CONFIG REQUIRED)
-
 add_library(fits_core STATIC
     src/fits_loader.cpp
+    src/preview.cpp
     src/fits_stretch.cpp
     src/fits_render.cpp
     src/fits_debayer.cpp
@@ -16,6 +13,7 @@ add_library(fits_core STATIC
     src/psf.cpp
     src/background.cpp
     src/cache.cpp
+    $<IF:$<BOOL:${WIN32}>,src/platform_win.cpp,src/platform_posix.cpp>
 )
 
 target_include_directories(fits_core
