@@ -1,12 +1,15 @@
 #include "fits_core/fits_loader.h"
 #include "helpers/synth_fits.h"
+#include "helpers/test_env.h"
 
 #include <gtest/gtest.h>
 
-#include <windows.h>
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -18,29 +21,50 @@ namespace {
 class TempFitsFile {
 public:
     explicit TempFitsFile(const std::string& tag) {
-        wchar_t base[MAX_PATH];
-        ::GetTempPathW(MAX_PATH, base);
-        path_ = fs::path(base) / (L"winstellar_test_" + std::wstring(tag.begin(), tag.end()) + L".fits");
+        path_ = fs::temp_directory_path() /
+                ("winstellar_test_" + tag + "_" + std::to_string(wst::process_id()) + ".fits");
         fs::remove(path_);
     }
     ~TempFitsFile() {
         std::error_code ec;
         fs::remove(path_, ec);
     }
-    std::string  utf8 () const { return path_.string(); }
-    std::wstring utf16() const { return path_.wstring(); }
+    std::string     utf8() const { return path_.string(); }
+    const fs::path& path() const { return path_; }
 private:
     fs::path path_;
 };
 
 }  // namespace
 
+TEST(FitsLoader, TruncatedPixelDataIsAnError) {
+    TempFitsFile f("truncated");
+    ASSERT_FALSE(wst::write_synth_fits(f.utf8(), wst::make_star_field(300, 200)).empty());
+    std::ifstream in(f.path(), std::ios::binary);
+    const std::vector<char> all((std::istreambuf_iterator<char>(in)), {});
+    const auto full = fitsx::load_from_memory(all.data(), all.size());
+    ASSERT_TRUE(full.success) << full.error;
+
+    // Interrupted copies: cut mid-data, and just before the last pixels.
+    const size_t header = all.size() / 2880 * 2880 - (300u * 200u * 4u + 2879) / 2880 * 2880;
+    const size_t end = header + 300u * 200u * 4u;
+    for (const size_t keep : {header, header + 5000, end - 1}) {
+        const std::vector<char> cut(all.begin(), all.begin() + static_cast<std::ptrdiff_t>(keep));
+        EXPECT_FALSE(fitsx::load_from_memory(cut.data(), cut.size()).success) << keep;
+    }
+    // Only the trailing padding missing: every pixel is there, so it still opens.
+    const std::vector<char> unpadded(all.begin(), all.begin() + static_cast<std::ptrdiff_t>(end));
+    const auto r = fitsx::load_from_memory(unpadded.data(), unpadded.size());
+    ASSERT_TRUE(r.success) << r.error;
+    EXPECT_EQ(r.image.data, full.image.data);
+}
+
 TEST(FitsLoader, LoadsSyntheticConstantImage) {
     TempFitsFile f("constant");
     auto spec = wst::make_constant(32, 24, 1234.0f);
     ASSERT_FALSE(wst::write_synth_fits(f.utf8(), spec).empty());
 
-    auto r = fitsx::load_from_file(f.utf16().c_str());
+    auto r = fitsx::load_from_file(f.path());
     ASSERT_TRUE(r.success) << r.error;
     EXPECT_EQ(r.image.width,  32);
     EXPECT_EQ(r.image.height, 24);
@@ -66,7 +90,7 @@ TEST(FitsLoader, RecordsSourceRangeFromVaryingPixels) {
         spec.pixels[i] = 100.0f + static_cast<float>(i);   // 100..355
     ASSERT_FALSE(wst::write_synth_fits(f.utf8(), spec).empty());
 
-    auto r = fitsx::load_from_file(f.utf16().c_str());
+    auto r = fitsx::load_from_file(f.path());
     ASSERT_TRUE(r.success) << r.error;
     EXPECT_DOUBLE_EQ(r.image.source_min, 100.0);
     EXPECT_DOUBLE_EQ(r.image.source_max, 355.0);
@@ -81,7 +105,7 @@ TEST(FitsLoader, PreservesUserKeywords) {
     };
     ASSERT_FALSE(wst::write_synth_fits(f.utf8(), spec).empty());
 
-    auto r = fitsx::load_from_file(f.utf16().c_str());
+    auto r = fitsx::load_from_file(f.path());
     ASSERT_TRUE(r.success) << r.error;
 
     auto find = [&](const std::string& key) -> std::string {
@@ -105,7 +129,7 @@ TEST(FitsLoader, FlipsRowOrderToTopDown) {
     for (int x = 0; x < 4; ++x) spec.pixels[12 + x] = 100.0f;
     ASSERT_FALSE(wst::write_synth_fits(f.utf8(), spec).empty());
 
-    auto r = fitsx::load_from_file(f.utf16().c_str());
+    auto r = fitsx::load_from_file(f.path());
     ASSERT_TRUE(r.success) << r.error;
     // Top row in the loaded image (data[0..3]) should now hold 100.
     EXPECT_FLOAT_EQ(r.image.data[0], 100.0f);
@@ -120,7 +144,7 @@ TEST(FitsLoader, MonoFrameStaysMono) {
     TempFitsFile f("mono");
     auto spec = wst::make_constant(16, 16, 800.0f);
     ASSERT_FALSE(wst::write_synth_fits(f.utf8(), spec).empty());
-    auto r = fitsx::load_from_file(f.utf16().c_str());
+    auto r = fitsx::load_from_file(f.path());
     ASSERT_TRUE(r.success) << r.error;
     EXPECT_FALSE(r.image.is_rgb());
     EXPECT_TRUE(r.image.data_g.empty());
@@ -148,7 +172,7 @@ TEST(FitsLoader, DebayersRggbAndKeepsRedInRedChannel) {
 
     TempFitsFile f("bayer");
     ASSERT_FALSE(wst::write_synth_fits(f.utf8(), spec).empty());
-    auto r = fitsx::load_from_file(f.utf16().c_str());
+    auto r = fitsx::load_from_file(f.path());
     ASSERT_TRUE(r.success) << r.error;
     ASSERT_TRUE(r.image.is_rgb());
     EXPECT_EQ(r.image.data.size(),   static_cast<size_t>(w) * h);
@@ -176,7 +200,7 @@ TEST(FitsLoader, LoadsThreePlaneRgbCube) {
     TempFitsFile f("cube");
     ASSERT_FALSE(wst::write_synth_fits_rgb_cube(f.utf8(), w, h, rr, gg, bb).empty());
 
-    auto r = fitsx::load_from_file(f.utf16().c_str());
+    auto r = fitsx::load_from_file(f.path());
     ASSERT_TRUE(r.success) << r.error;
     ASSERT_TRUE(r.image.is_rgb());
     EXPECT_EQ(r.image.width, w);
@@ -188,7 +212,7 @@ TEST(FitsLoader, LoadsThreePlaneRgbCube) {
 }
 
 TEST(FitsLoader, ReportsErrorOnMissingFile) {
-    auto r = fitsx::load_from_file(L"C:\\path\\that\\does\\not\\exist\\nope.fits");
+    auto r = fitsx::load_from_file(fs::temp_directory_path() / "winstellar-no-such-dir" / "nope.fits");
     EXPECT_FALSE(r.success);
     EXPECT_FALSE(r.error.empty());
 }
@@ -197,29 +221,19 @@ TEST(FitsLoader, ReportsErrorOnNonFitsContent) {
     // Write garbage bytes to a .fits path — load_from_memory should refuse.
     TempFitsFile f("notfits");
     {
-        FILE* fp = nullptr;
-        _wfopen_s(&fp, f.utf16().c_str(), L"wb");
-        ASSERT_NE(fp, nullptr);
-        const char garbage[] = "this is definitely not a FITS file";
-        fwrite(garbage, 1, sizeof(garbage) - 1, fp);
-        fclose(fp);
+        std::ofstream out(f.path(), std::ios::binary);
+        ASSERT_TRUE(out.is_open());
+        out << "this is definitely not a FITS file";
     }
-    auto r = fitsx::load_from_file(f.utf16().c_str());
+    auto r = fitsx::load_from_file(f.path());
     EXPECT_FALSE(r.success);
 }
 
 namespace {
-std::vector<uint8_t> read_all_bytes(const std::wstring& path) {
-    FILE* fp = nullptr;
-    _wfopen_s(&fp, path.c_str(), L"rb");
-    if (!fp) return {};
-    fseek(fp, 0, SEEK_END);
-    long n = ftell(fp);
-    fseek(fp, 0, SEEK_SET);
-    std::vector<uint8_t> b(n > 0 ? static_cast<size_t>(n) : 0);
-    if (!b.empty()) { size_t got = fread(b.data(), 1, b.size(), fp); b.resize(got); }
-    fclose(fp);
-    return b;
+std::vector<uint8_t> read_all_bytes(const fs::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    return std::vector<uint8_t>((std::istreambuf_iterator<char>(in)),
+                                std::istreambuf_iterator<char>());
 }
 }  // namespace
 
@@ -232,7 +246,7 @@ TEST(FitsMetadata, HeaderOnlyParseSurvivesTruncation) {
     spec.extra_keywords.emplace_back("OBJECT", "'M42'");
     ASSERT_FALSE(wst::write_synth_fits(f.utf8(), spec).empty());
 
-    auto bytes = read_all_bytes(f.utf16());
+    auto bytes = read_all_bytes(f.path());
     ASSERT_GT(bytes.size(), 2880u);
 
     // Full buffer.
@@ -283,7 +297,7 @@ TEST(Robustness, TruncatedFitsDoesNotThrowOrCrash) {
     TempFitsFile f("trunc");
     auto spec = wst::make_constant(64, 64, 1000.0f);
     ASSERT_FALSE(wst::write_synth_fits(f.utf8(), spec).empty());
-    auto bytes = read_all_bytes(f.utf16());
+    auto bytes = read_all_bytes(f.path());
     ASSERT_GT(bytes.size(), 2880u);
     for (size_t keep : { size_t(16), size_t(2880), bytes.size() / 2, bytes.size() - 16 }) {
         SCOPED_TRACE("keep=" + std::to_string(keep));
@@ -298,10 +312,56 @@ TEST(Robustness, CorruptedFitsMagicFailsCleanly) {
     TempFitsFile f("badmagic");
     auto spec = wst::make_constant(32, 32, 100.0f);
     ASSERT_FALSE(wst::write_synth_fits(f.utf8(), spec).empty());
-    auto bytes = read_all_bytes(f.utf16());
+    auto bytes = read_all_bytes(f.path());
     ASSERT_GT(bytes.size(), 6u);
     // Clobber the "SIMPLE" card so nothing claims the buffer.
     bytes[0] = 'X'; bytes[1] = 'X'; bytes[2] = 'X';
     EXPECT_NO_THROW({ auto r = fitsx::load_from_memory(bytes.data(), bytes.size());
                       EXPECT_FALSE(r.success); });
+}
+
+TEST(FitsLoader, FastColourDecodeMatchesTheFullOneAtHalfSize) {
+    // 2050 x 2048 is just large enough for the fast path. The top-left quarter
+    // is brighter, so a missed or doubled row flip shows up as well.
+    const int W = 2050, H = 2048;
+    TempFitsFile f("fastosc");
+    wst::SynthFits spec;
+    spec.width = W; spec.height = H;
+    spec.pixels.resize(static_cast<size_t>(W) * H);
+    for (int y = 0; y < H; ++y)
+        for (int x = 0; x < W; ++x) {
+            const float colour = (y & 1) ? ((x & 1) ? 300.0f : 500.0f) : ((x & 1) ? 500.0f : 400.0f);
+            const bool top_left = y >= H / 2 && x < W / 2;     // FITS rows go up
+            spec.pixels[static_cast<size_t>(y) * W + x] = colour * (top_left ? 4.0f : 1.0f);
+        }
+    spec.extra_keywords = {{"BAYERPAT", "RGGB"}};
+    ASSERT_FALSE(wst::write_synth_fits(f.utf8(), spec).empty());
+
+    const auto full = fitsx::load_from_file(f.path());
+    const auto fast = fitsx::load_from_file(f.path(), /*prefer_fast=*/true);
+    ASSERT_TRUE(full.success) << full.error;
+    ASSERT_TRUE(fast.success) << fast.error;
+    EXPECT_EQ(full.image.width, W);
+    ASSERT_EQ(fast.image.width, W / 2);
+    ASSERT_EQ(fast.image.height, H / 2);
+    ASSERT_EQ(fast.image.data.size(), static_cast<size_t>(W / 2) * (H / 2));
+    const std::vector<std::pair<int, int>> spots = {{100, 100}, {900, 100}, {100, 900}, {900, 900}};
+    for (const auto& [x, y] : spots) {
+        const size_t i = static_cast<size_t>(y) * (W / 2) + x;
+        const size_t j = static_cast<size_t>(y) * 2 * W + static_cast<size_t>(x) * 2;
+        EXPECT_NEAR(fast.image.data[i],   full.image.data[j],   0.5f) << x << "," << y;
+        EXPECT_NEAR(fast.image.data_g[i], full.image.data_g[j], 0.5f) << x << "," << y;
+        EXPECT_NEAR(fast.image.data_b[i], full.image.data_b[j], 0.5f) << x << "," << y;
+    }
+}
+
+TEST(FitsLoader, SmallColourFramesIgnoreTheFastMode) {
+    TempFitsFile f("smallosc");
+    auto spec = wst::make_constant(64, 48, 500.0f);
+    spec.extra_keywords = {{"BAYERPAT", "RGGB"}};
+    ASSERT_FALSE(wst::write_synth_fits(f.utf8(), spec).empty());
+    const auto r = fitsx::load_from_file(f.path(), /*prefer_fast=*/true);
+    ASSERT_TRUE(r.success) << r.error;
+    EXPECT_EQ(r.image.width, 64);
+    EXPECT_EQ(r.image.height, 48);
 }

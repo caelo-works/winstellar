@@ -63,8 +63,20 @@ configure_file(
 )
 include_directories(BEFORE "${CMAKE_BINARY_DIR}/generated")
 
+# Two products share fits_core and its tests:
+#   Windows -> WinStellar (native viewer + Explorer shell extensions)
+#   Linux   -> NuxStellar (Qt 6 viewer + file-manager integration, linux/)
+if(NOT WIN32 AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    message(FATAL_ERROR "Unsupported platform: ${CMAKE_SYSTEM_NAME}. Windows (MSVC) and Linux only.")
+endif()
+
 if(NOT WIN32)
-    message(FATAL_ERROR "WinStellar targets Windows only (MSVC). Configure with the x64-windows-msvc CMake preset.")
+    if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+        set(CMAKE_BUILD_TYPE Release)
+    endif()
+    # Baseline CPU on purpose: distribution packages must run on any machine of
+    # the architecture, and these binaries are also built for arm64.
+    add_compile_options(-Wall -Wextra)
 endif()
 
 if(MSVC)
@@ -97,12 +109,16 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 
-find_package(cfitsio CONFIG REQUIRED)
+include(cmake/dependencies.cmake)
 
 add_subdirectory(fits_core)
-add_subdirectory(shell_ext)
-add_subdirectory(viewer)
-add_subdirectory(tools)
+if(WIN32)
+    add_subdirectory(shell_ext)
+    add_subdirectory(viewer)
+    add_subdirectory(tools)
+else()
+    add_subdirectory(linux)
+endif()
 
 # Tests live in tests/ and are opt-in via the cache variable so external
 # consumers can disable them. CTest is enabled here so gtest_discover_tests

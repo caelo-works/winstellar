@@ -105,6 +105,55 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+  linux:
+    name: Build (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Ubuntu 26.04 x64,   runner: ubuntu-latest,    image: 'ubuntu:26.04' }
+          - { name: Ubuntu 26.04 arm64, runner: ubuntu-24.04-arm, image: 'ubuntu:26.04' }
+          - { name: Debian 13 x64,      runner: ubuntu-latest,    image: 'debian:13' }
+
+    steps:
+      - name: Install build dependencies
+        # Before the checkout: without git in the image, actions/checkout falls
+        # back to a source archive with no repository to read the version from.
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates git g++ cmake ninja-build pkg-config locales \
+            libcfitsio-dev libsqlite3-dev libpugixml-dev libraw-dev libpng-dev \
+            zlib1g-dev libgtest-dev qt6-base-dev libkf6coreaddons-dev \
+            libkf6kio-dev desktop-file-utils fonts-dejavu-core
+          # The decimal-comma tests skip themselves without such a locale.
+          localedef -i fr_FR -f UTF-8 fr_FR.UTF-8
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Configure
+        run: cmake --preset linux
+
+      - name: Build
+        run: cmake --build --preset linux
+
+      - name: Run tests (ctest)
+        run: ctest --preset linux
+
+      - name: Verify the install layout
+        run: |
+          DESTDIR="$PWD/stage" cmake --install build/linux
+          test -x stage/usr/bin/nuxstellar
+          test -f stage/usr/share/icons/hicolor/256x256/apps/works.caelo.NuxStellar.png
+          desktop-file-validate stage/usr/share/applications/works.caelo.NuxStellar.desktop
+          test -x stage/usr/bin/nuxstellar-thumbnailer
+          test -f stage/usr/share/thumbnailers/nuxstellar.thumbnailer
+          test -f stage/usr/share/mime/packages/nuxstellar.xml
+          find stage/usr/lib -path '*/kf6/thumbcreator/nuxstellarthumbnail.so' | grep .
+
   release:
     name: Publish GitHub Release
     needs: build

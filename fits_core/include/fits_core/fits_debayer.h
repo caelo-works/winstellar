@@ -35,6 +35,17 @@ void debayer_bilinear(const std::vector<float>& cfa, int w, int h,
                       std::vector<float>& g,
                       std::vector<float>& b);
 
+// Half-resolution demosaic: every 2x2 tile becomes one pixel (its red, the mean
+// of its two greens, its blue). No interpolation, so it is several times faster
+// than the bilinear version and needs a quarter of the memory -- meant for
+// thumbnails. Planes are (w/2)*(h/2), same row order as `cfa`; an odd last row
+// or column is dropped. Same preconditions as debayer_bilinear.
+void debayer_half(const std::vector<float>& cfa, int w, int h,
+                  BayerPattern pat, int xoff, int yoff,
+                  std::vector<float>& r,
+                  std::vector<float>& g,
+                  std::vector<float>& b);
+
 // Bayer pattern of the array once the DISPLAY has been rotated `display_rotation_deg`
 // clockwise. `xoff`/`yoff` are the source XBAYROFF/YBAYROFF; they are folded into
 // the result, so a caller writes the returned pattern with XBAYROFF = YBAYROFF = 0.

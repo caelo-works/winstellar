@@ -188,6 +188,47 @@ void debayer_bilinear(const std::vector<float>& cfa, int w, int h,
     }
 }
 
+void debayer_half(const std::vector<float>& cfa, int w, int h,
+                  BayerPattern pat, int xoff, int yoff,
+                  std::vector<float>& r,
+                  std::vector<float>& g,
+                  std::vector<float>& b) {
+    const int hw = std::max(w, 0) / 2, hh = std::max(h, 0) / 2;
+    const size_t npix = static_cast<size_t>(hw) * static_cast<size_t>(hh);
+    r.assign(npix, 0.0f);
+    g.assign(npix, 0.0f);
+    b.assign(npix, 0.0f);
+    if (pat == BayerPattern::None ||
+        cfa.size() < static_cast<size_t>(std::max(w, 0)) * static_cast<size_t>(std::max(h, 0))) return;
+
+    // Whatever the pattern and its origin, a 2x2 window always holds one red,
+    // two greens and one blue. Work out once where each of them sits.
+    const Tile tile = tile_for(pat);
+    const int ox = ((xoff % 2) + 2) % 2;
+    const int oy = ((yoff % 2) + 2) % 2;
+    size_t at_r = 0, at_b = 0, at_g[2] = {0, 0};
+    int greens = 0;
+    for (int y = 0; y < 2; ++y)
+        for (int x = 0; x < 2; ++x) {
+            const size_t offset = static_cast<size_t>(y) * static_cast<size_t>(w) + x;
+            switch (tile.c[(y + oy) & 1][(x + ox) & 1]) {
+                case kR: at_r = offset; break;
+                case kB: at_b = offset; break;
+                default: at_g[greens++ & 1] = offset; break;
+            }
+        }
+
+    for (int y = 0; y < hh; ++y) {
+        const float* src = cfa.data() + static_cast<size_t>(y) * 2 * static_cast<size_t>(w);
+        const size_t row = static_cast<size_t>(y) * static_cast<size_t>(hw);
+        for (int x = 0; x < hw; ++x, src += 2) {
+            r[row + x] = src[at_r];
+            g[row + x] = 0.5f * (src[at_g[0]] + src[at_g[1]]);
+            b[row + x] = src[at_b];
+        }
+    }
+}
+
 void gray_world_balance(std::vector<float>& r,
                         std::vector<float>& g,
                         std::vector<float>& b) {

@@ -54,3 +54,23 @@ TEST(ParseDateObs, InvalidReturnsNullopt) {
     EXPECT_FALSE(parse_dateobs_to_filetime("").has_value());
     EXPECT_FALSE(parse_dateobs_to_filetime("2024-13-99T99:99:99").has_value());
 }
+
+TEST(ParseDateObs, MatchesTheFiletimeEpochExactly) {
+    // 100 ns ticks since 1601-01-01. Reference values are the documented
+    // FILETIME of the Unix epoch, and that plus a Unix timestamp.
+    constexpr int64_t kUnixEpoch = 116444736000000000LL;
+    EXPECT_EQ(parse_dateobs_to_filetime("1601-01-01T00:00:00"), 0);
+    EXPECT_EQ(parse_dateobs_to_filetime("1970-01-01"), kUnixEpoch);
+    EXPECT_EQ(parse_dateobs_to_filetime("2000-02-29T12:00:00"), kUnixEpoch + 951825600LL * 10000000);
+    EXPECT_EQ(parse_dateobs_to_filetime("2024-01-15T12:34:56.500"),
+              kUnixEpoch + 1705322096LL * 10000000 + 5000000);
+}
+
+TEST(ParseDateObs, RejectsDatesThatDoNotExist) {
+    EXPECT_TRUE(parse_dateobs_to_filetime("2024-02-29").has_value());
+    EXPECT_FALSE(parse_dateobs_to_filetime("2023-02-29").has_value());
+    EXPECT_FALSE(parse_dateobs_to_filetime("1900-02-29").has_value());
+    EXPECT_FALSE(parse_dateobs_to_filetime("2024-04-31").has_value());
+    EXPECT_FALSE(parse_dateobs_to_filetime("2024-01-15T24:00:00").has_value());
+    EXPECT_FALSE(parse_dateobs_to_filetime("2024-01-15T12:00:60").has_value());
+}

@@ -3,6 +3,7 @@
 #include "fits_image.h"
 
 #include <cstddef>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -38,12 +39,15 @@ enum class ImageFormat { Fits, Xisf, Raw };
 // the buffer for the duration of the call. The returned image owns its data.
 //
 // prefer_fast=true asks for a speed/size-optimized decode suitable for a
-// thumbnail (the result is downsampled anyway). Currently honored by the RAW
-// path (LibRaw half_size, ~4x faster); FITS/XISF decode full-resolution for now.
+// thumbnail (the result is downsampled anyway): the image may come back at half
+// resolution. Honored by camera RAW (LibRaw half_size, ~4x faster) and by large
+// one-shot-colour FITS (2x2 tiles merged instead of interpolated). Everything
+// else decodes at full resolution.
 [[nodiscard]] LoadResult load_from_memory(const void* buffer, size_t size,
                                           bool prefer_fast = false);
 
-// Convenience wrapper for the standalone viewer; takes a wide path.
-[[nodiscard]] LoadResult load_from_file(const wchar_t* utf16_path);
+// Convenience wrapper that reads the whole file first. prefer_fast as above.
+[[nodiscard]] LoadResult load_from_file(const std::filesystem::path& path,
+                                        bool prefer_fast = false);
 
 }  // namespace fitsx

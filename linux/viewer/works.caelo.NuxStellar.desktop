@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=NuxStellar
+GenericName=Astronomy Image Viewer
+GenericName[fr]=Visionneuse d'images astronomiques
+Comment=View FITS, XISF and camera RAW frames
+Comment[fr]=Afficher des images FITS, XISF et RAW
+Exec=nuxstellar %f
+Icon=works.caelo.NuxStellar
+StartupWMClass=nuxstellar
+Terminal=false
+Categories=Science;Astronomy;Qt;
+Keywords=FITS;XISF;RAW;astrophotography;HFR;stars;
+MimeType=application/fits;image/fits;image/x-xisf;image/x-nikon-nef;image/x-nikon-nrw;image/x-canon-cr2;image/x-canon-cr3;image/x-sony-arw;image/x-sony-sr2;image/x-adobe-dng;image/x-pentax-pef;image/x-samsung-srw;image/x-fuji-raf;image/x-olympus-orf;image/x-panasonic-rw2;

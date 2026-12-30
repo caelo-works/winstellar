@@ -5,11 +5,14 @@
 #include "fits_core/raw_loader.h"
 #include "fits_core/image_limits.h"
 
+#include "platform.h"
+
 #include <fitsio.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <vector>
@@ -67,7 +70,32 @@ LoadResult finish_with_error(fitsfile* fptr, int status, const char* prefix) {
     return res;
 }
 
-LoadResult load_from_fitsfile(fitsfile* fptr) {
+// Smallest side a half-resolution decode may leave. Large enough for the biggest
+// preview a file manager asks for, so prefer_fast never costs visible detail.
+constexpr long kMinFastSide = 1024;
+
+// True when the pixels of the current image HDU end within the first `size`
+// bytes. CFITSIO does not check this for a file in memory: on a truncated one it
+// reads past the end of the buffer.
+bool pixels_fit(fitsfile* fptr, size_t size, int bitpix, LONGLONG samples) {
+    int status = 0;
+    LONGLONG head = 0, start = 0, end = 0;
+    if (fits_get_hduaddrll(fptr, &head, &start, &end, &status) != 0) return false;
+    LONGLONG need = samples * (std::abs(bitpix) / 8);
+    if (fits_is_compressed_image(fptr, &status)) {
+        // Stored as a table of tiles followed by a heap; these are its raw sizes.
+        LONGLONG row = 0, rows = 0, heap = 0;
+        fits_read_key(fptr, TLONGLONG, "NAXIS1", &row, nullptr, &status);
+        fits_read_key(fptr, TLONGLONG, "NAXIS2", &rows, nullptr, &status);
+        fits_read_key(fptr, TLONGLONG, "PCOUNT", &heap, nullptr, &status);
+        if (status != 0 || row < 0 || rows < 0 || heap < 0) return false;
+        need = std::min(end - start, row * rows + heap);
+    }
+    return start >= 0 && need >= 0 && static_cast<unsigned long long>(start) <= size &&
+           static_cast<unsigned long long>(need) <= size - static_cast<unsigned long long>(start);
+}
+
+LoadResult load_from_fitsfile(fitsfile* fptr, size_t size, bool prefer_fast) {
     LoadResult res;
     int status = 0;
 
@@ -103,8 +131,8 @@ LoadResult load_from_fitsfile(fitsfile* fptr) {
         return res;
     }
 
-    const long width = naxes[0];
-    const long height = naxes[1];
+    long width = naxes[0];      // halved below by a fast colour decode
+    long height = naxes[1];
     // A NAXIS=3 cube with a 3rd axis of exactly 3 is an already-separated RGB
     // image (planar: R plane, then G, then B). Anything else 3-D is treated as
     // mono (first plane only) -- multi-frame cubes are out of scope.
@@ -140,8 +168,13 @@ LoadResult load_from_fitsfile(fitsfile* fptr) {
         }
     }
 
-    const size_t npix = static_cast<size_t>(width) * static_cast<size_t>(height);
+    size_t npix = static_cast<size_t>(width) * static_cast<size_t>(height);
     const long planes_to_read = color_cube ? 3 : 1;
+    if (!pixels_fit(fptr, size, bitpix, static_cast<LONGLONG>(npix) * planes_to_read)) {
+        res.error = "File is truncated: pixel data ends early";
+        int s = 0; fits_close_file(fptr, &s);
+        return res;
+    }
     std::vector<float> raw(npix * static_cast<size_t>(planes_to_read));
     long fpixel[3] = {1, 1, 1};
     int anynul = 0;
@@ -189,15 +222,18 @@ LoadResult load_from_fitsfile(fitsfile* fptr) {
                 if (!std::isfinite(va)) va = 0.0f;
                 if (!std::isfinite(vb)) vb = 0.0f;
                 a[x] = vb; b[x] = va;              // swap -> top-down
-                if (vb < vmin) vmin = vb; if (vb > vmax) vmax = vb;
-                if (va < vmin) vmin = va; if (va > vmax) vmax = va;
+                if (vb < vmin) vmin = vb;
+                if (vb > vmax) vmax = vb;
+                if (va < vmin) vmin = va;
+                if (va > vmax) vmax = va;
             }
         }
         if (height & 1) {                          // middle row stays put
             float* m = v.data() + static_cast<size_t>(height / 2) * width;
             for (long x = 0; x < width; ++x) {
                 if (!std::isfinite(m[x])) m[x] = 0.0f;
-                if (m[x] < vmin) vmin = m[x]; if (m[x] > vmax) vmax = m[x];
+                if (m[x] < vmin) vmin = m[x];
+                if (m[x] > vmax) vmax = m[x];
             }
         }
     };
@@ -213,8 +249,15 @@ LoadResult load_from_fitsfile(fitsfile* fptr) {
         // reconstructed plane in place and MOVE it into the image.
         for (float& v : raw) { if (!std::isfinite(v)) v = 0.0f; }
         std::vector<float> rr, gg, bb;
-        debayer_bilinear(raw, static_cast<int>(width), static_cast<int>(height),
-                         bayer, bxoff, byoff, rr, gg, bb);
+        const int w = static_cast<int>(width), h = static_cast<int>(height);
+        if (prefer_fast && std::min(width, height) / 2 >= kMinFastSide) {
+            debayer_half(raw, w, h, bayer, bxoff, byoff, rr, gg, bb);
+            width /= 2;
+            height /= 2;
+            npix = static_cast<size_t>(width) * static_cast<size_t>(height);
+        } else {
+            debayer_bilinear(raw, w, h, bayer, bxoff, byoff, rr, gg, bb);
+        }
         std::vector<float>().swap(raw);    // CFA no longer needed -> free it
         gray_world_balance(rr, gg, bb);
         flip_in_place(rr); flip_in_place(gg); flip_in_place(bb);
@@ -314,7 +357,7 @@ LoadResult load_from_memory(const void* buffer, size_t size, bool prefer_fast) {
     switch (detect_format(buffer, size)) {
         case ImageFormat::Xisf: return load_xisf_from_memory(buffer, size);
         case ImageFormat::Raw:  return load_raw_from_memory(buffer, size, prefer_fast);
-        case ImageFormat::Fits: break;  // handled by CFITSIO below (prefer_fast n/a yet)
+        case ImageFormat::Fits: break;  // handled by CFITSIO below
     }
 
     fitsfile* fptr = nullptr;
@@ -328,32 +371,26 @@ LoadResult load_from_memory(const void* buffer, size_t size, bool prefer_fast) {
         res.error = "fits_open_memfile: " + format_status(status);
         return res;
     }
-    return load_from_fitsfile(fptr);
+    return load_from_fitsfile(fptr, size, prefer_fast);
 }
 
-LoadResult load_from_file(const wchar_t* utf16_path) {
+LoadResult load_from_file(const std::filesystem::path& path, bool prefer_fast) {
     LoadResult res;
-    if (!utf16_path) { res.error = "Null path"; return res; }
-
-    FILE* f = nullptr;
-    if (_wfopen_s(&f, utf16_path, L"rb") != 0 || !f) {
+    std::FILE* f = platform::open_read(path);
+    if (!f) {
         res.error = "Failed to open file";
         return res;
     }
-    // 64-bit size: std::ftell returns a 32-bit long on Windows, so a file >= 2 GB
-    // (real for stacked masters / large mosaics) would wrap negative and be
-    // rejected as "Empty file". Use _fseeki64/_ftelli64.
-    if (_fseeki64(f, 0, SEEK_END) != 0) { std::fclose(f); res.error = "fseek failed"; return res; }
-    const long long sz = _ftelli64(f);
-    _fseeki64(f, 0, SEEK_SET);
-    if (sz <= 0) { std::fclose(f); res.error = "Empty file"; return res; }
+    const long long sz = platform::file_size(f);
+    if (sz < 0) { std::fclose(f); res.error = "fseek failed"; return res; }
+    if (sz == 0) { std::fclose(f); res.error = "Empty file"; return res; }
 
     std::vector<uint8_t> buf(static_cast<size_t>(sz));
     size_t got = std::fread(buf.data(), 1, buf.size(), f);
     std::fclose(f);
     if (got != buf.size()) { res.error = "Truncated read"; return res; }
 
-    return load_from_memory(buf.data(), buf.size());
+    return load_from_memory(buf.data(), buf.size(), prefer_fast);
 }
 
 }  // namespace fitsx

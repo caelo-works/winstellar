@@ -2,6 +2,7 @@
 
 #include "fits_image.h"
 
+#include <filesystem>
 #include <functional>
 #include <string>
 
@@ -37,7 +38,7 @@ enum class FitsSourceStatus {
 
 struct FitsExportOptions {
     int          display_rotation_deg = 0;  // 0/90/180/270 clockwise, AS DISPLAYED
-    std::wstring source_path;               // may be empty
+    std::filesystem::path source_path;      // may be empty
     int          expect_width  = 0;         // UNROTATED image width (0 = skip check)
     int          expect_height = 0;
     std::string  source_name;               // basename, for HISTORY
@@ -64,7 +65,7 @@ struct FitsExportResult {
 // Reads the header only, so it is cheap enough to call on the UI thread before
 // showing a save dialog -- which is where the user should be asked, once, if
 // the answer means falling back to the debayered image.
-[[nodiscard]] FitsSourceStatus probe_fits_source(const std::wstring& path,
+[[nodiscard]] FitsSourceStatus probe_fits_source(const std::filesystem::path& path,
                                                  int expect_width,
                                                  int expect_height,
                                                  int display_rotation_deg = 0);
@@ -73,7 +74,7 @@ struct FitsExportResult {
 // in the destination directory and is renamed into place only on success.
 // `is_cancelled` may be empty; when supplied it is polled between planes and
 // between disk chunks.
-[[nodiscard]] FitsExportResult write_fits_export(const std::wstring& dest_path,
+[[nodiscard]] FitsExportResult write_fits_export(const std::filesystem::path& dest_path,
                                                  const FitsImage& img,
                                                  const FitsExportOptions& opt,
                                                  const std::function<bool()>& is_cancelled);

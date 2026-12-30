@@ -29,19 +29,6 @@ PixelType parse_sample_format(const std::string& s) {
     return PixelType::Unknown;
 }
 
-size_t bytes_per_sample(PixelType t) {
-    switch (t) {
-        case PixelType::UInt8:   return 1;
-        case PixelType::Int16:
-        case PixelType::UInt16:  return 2;
-        case PixelType::Int32:
-        case PixelType::UInt32:
-        case PixelType::Float32: return 4;
-        case PixelType::Float64: return 8;
-        default:                 return 0;
-    }
-}
-
 // Parse "attachment:OFFSET:SIZE[:COMPRESSION:UNCOMP_SIZE]"
 bool parse_location(const std::string& loc,
                     uint64_t& offset, uint64_t& size,
@@ -90,6 +77,19 @@ std::string trim_xisf_value(const std::string& raw) {
 }
 
 }  // namespace
+
+size_t xisf_sample_bytes(PixelType t) noexcept {
+    switch (t) {
+        case PixelType::UInt8:   return 1;
+        case PixelType::Int16:
+        case PixelType::UInt16:  return 2;
+        case PixelType::Int32:
+        case PixelType::UInt32:
+        case PixelType::Float32: return 4;
+        case PixelType::Float64: return 8;
+        default:                 return 0;
+    }
+}
 
 bool is_xisf(const void* buffer, size_t size) noexcept {
     if (!buffer || size < kMagicSize) return false;
@@ -177,16 +177,22 @@ XisfParseResult parse_xisf_header(const void* buffer, size_t size) {
 }
 
 LoadResult load_xisf_from_memory(const void* buffer, size_t size) {
-    LoadResult out;
     auto parsed = parse_xisf_header(buffer, size);
-    if (!parsed.success) { out.error = std::move(parsed.error); return out; }
-    const XisfHeaderInfo& h = parsed.header;
+    if (!parsed.success) {
+        LoadResult out;
+        out.error = std::move(parsed.error);
+        return out;
+    }
+    return decode_xisf_pixels(parsed.header, buffer, size);
+}
 
+LoadResult decode_xisf_pixels(const XisfHeaderInfo& h, const void* buffer, size_t size) {
+    LoadResult out;
     if (h.compressed) {
         out.error = "Compressed XISF (" + h.compression + ") not yet supported";
         return out;
     }
-    const size_t bps = bytes_per_sample(h.sample_format);
+    const size_t bps = xisf_sample_bytes(h.sample_format);
     if (bps == 0) { out.error = "Unsupported sampleFormat"; return out; }
 
     // Reject non-positive geometry before casting to size_t: a negative int

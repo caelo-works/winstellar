@@ -11,6 +11,21 @@
                 "CMAKE_TOOLCHAIN_FILE": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
                 "VCPKG_TARGET_TRIPLET": "x64-windows"
             }
+        },
+        {
+            "name": "linux",
+            "displayName": "Linux (GCC/Clang + distribution packages)",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/linux",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "CMAKE_INSTALL_PREFIX": "/usr"
+            },
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Linux"
+            }
         }
     ],
     "buildPresets": [
@@ -23,6 +38,17 @@
             "name": "x64-windows-release",
             "configurePreset": "x64-windows-msvc",
             "configuration": "Release"
+        },
+        {
+            "name": "linux",
+            "configurePreset": "linux"
+        }
+    ],
+    "testPresets": [
+        {
+            "name": "linux",
+            "configurePreset": "linux",
+            "output": { "outputOnFailure": true }
         }
     ]
 }
