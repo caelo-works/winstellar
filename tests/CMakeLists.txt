@@ -81,6 +81,17 @@ if(NOT WIN32)
     add_dependencies(smoke_thumbnailer nuxstellar-thumbnailer)
     target_compile_definitions(smoke_thumbnailer PRIVATE
         NUXSTELLAR_THUMBNAILER_PATH="$<TARGET_FILE:nuxstellar-thumbnailer>")
+
+    if(TARGET nuxstellar)
+        # The real windows, driven without a display, plus the command line.
+        find_package(Qt6 REQUIRED COMPONENTS Test)
+        winstellar_add_test_exe(nuxstellar_viewer nuxstellar_viewer.cpp)
+        add_dependencies(nuxstellar_viewer nuxstellar)
+        find_package(ZLIB REQUIRED)
+        target_link_libraries(nuxstellar_viewer PRIVATE nuxstellar_ui Qt6::Test ZLIB::ZLIB)
+        target_compile_definitions(nuxstellar_viewer PRIVATE
+            NUXSTELLAR_PATH="$<TARGET_FILE:nuxstellar>")
+    endif()
     return()
 endif()
 
