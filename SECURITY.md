@@ -4,7 +4,9 @@
 
 WinStellar ships Windows Explorer shell extensions (thumbnail, preview and
 property handlers) that parse image files **in-process inside `explorer.exe`**
-the moment a user browses a folder. Parsing bugs are therefore security-relevant.
+the moment a user browses a folder. NuxStellar, the Linux edition, parses the same
+files for file manager thumbnails and columns, in separate processes. Parsing bugs
+are therefore security-relevant.
 
 **Please report vulnerabilities privately** — do not open a public issue for a
 security problem.
@@ -21,10 +23,12 @@ before any public disclosure.
 ## Supported versions
 
 Only the **latest release** is supported with security fixes. Please update
-before reporting; the installed base has no auto-update yet (see the tracker).
+before reporting: WinStellar offers new versions itself, NuxStellar gets them from
+its apt repository.
 
 ## Scope
 
-In scope: the shell extensions, the file loaders (FITS/XISF/RAW), the viewer,
-and the installer. Out of scope: issues that require the attacker to already
+In scope: the shell extensions, the file manager integration, the file loaders
+(FITS/XISF/RAW), the viewers, the installer, the updater, and the Linux packages
+and their repository. Out of scope: issues that require the attacker to already
 have code execution or administrative access on the target machine.

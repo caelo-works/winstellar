@@ -4,7 +4,11 @@
 paraphrase it: the facts here are checked against the shipped code, a paraphrase
 is not.
 
-Applies to **1.0.0**. **The viewer's title bar does not show the version** — it
+Applies to **1.1.0**. Everything here is about **WinStellar on Windows**, except
+the section *"NuxStellar — the Linux edition"*. **Ask which system the user is on
+before answering**: the two do not share menus, folders or update methods.
+
+**The viewer's title bar does not show the version** — it
 shows the file name and the zoom level. To find out what a user is running, ask
 them for one of these:
 
@@ -35,11 +39,12 @@ is *"I don't know, I'm passing this to the team."*
 
 ## The product card — what WinStellar is
 
-WinStellar is a **native Windows application** for looking at astrophotography
+WinStellar is a **native application** for looking at astrophotography
 frames — **FITS**, **XISF** and **camera RAW** — without launching a heavy
-processing suite.
+processing suite. On **Windows** it is called WinStellar; the **Linux** edition,
+from **1.1.0**, is called **NuxStellar** and has its own section below.
 
-It is **two things in one install**, and users conflate them constantly:
+On Windows it is **two things in one install**, and users conflate them constantly:
 
 1. **Three Windows Explorer extensions** — thumbnails, the preview pane, and
    sortable metadata + quality **columns**. They work inside Explorer; there is
@@ -49,7 +54,7 @@ It is **two things in one install**, and users conflate them constantly:
 
 | | |
 |---|---|
-| Version | 1.0.0 |
+| Version | 1.1.0 |
 | Licence | GPL-3.0 — free and open source |
 | Requires | **Windows 10 or 11, 64-bit**. Nothing else — no .NET, no runtime, no separate download. |
 | Installs to | `C:\Program Files\WinStellar` |
@@ -88,7 +93,8 @@ frequently reported "problem" and it is not a bug.
 
 The installer shows **"Windows 10 or later is required."** on anything older.
 WinStellar is **Windows 10 / 11, 64-bit only**. There is no 32-bit build, no
-Windows 7/8 build, no macOS or Linux build.
+Windows 7/8 build and no macOS build. For Linux, see *"NuxStellar — the Linux
+edition"*.
 
 ### "I installed it and I don't see anything in Explorer"
 
@@ -563,6 +569,10 @@ The file could not be read. Genuine causes: the file is truncated or corrupt
 does not support (see the formats section — on 0.6.10 and earlier, **`.cr3` is
 the usual culprit**). Ask for the exact reason shown after the colon.
 
+**`File is truncated: pixel data ends early`** as that reason (1.1.0 and later):
+the file is shorter than its header says, almost always an interrupted copy or
+download. Have the user copy it again from the source.
+
 **`Status   analysis failed`** in the measurements panel.
 The image loaded and is displayed, but star detection and statistics could not
 run on it. Escalate with the file if it is reproducible.
@@ -769,6 +779,75 @@ can. A folder of `.raf` fills in several times slower than the same folder of
 
 ---
 
+## NuxStellar — the Linux edition
+
+**From 1.1.0. There is no Linux version before that.** Same viewer, same
+measurements and same inspection tools as WinStellar, in a separate application
+called **NuxStellar**. The interface is in English.
+
+### Which systems
+
+**Ubuntu 26.04 and Debian 13, on x64 and arm64. Nothing else is tested.** Ubuntu
+24.04 does not work: its Qt is too old. There is no Flatpak, Snap or AppImage —
+those cannot add thumbnails or columns to a file manager.
+
+### Installing, updating, removing
+
+The commands are on https://winstellar.fr. They add the signed repository
+`apt.winstellar.fr`, then install the `nuxstellar` package. **Updates then come
+with the system's own updates.** NuxStellar never checks for updates itself and
+has no setting for it.
+
+The `.deb` files are also on the releases page. **Installed that way, NuxStellar
+does not update by itself**: the user has to download the next one.
+
+To remove it: `sudo apt remove nuxstellar`.
+
+### What each file manager can do
+
+| File manager | Thumbnails | Columns |
+|---|---|---|
+| GNOME Files (Nautilus), Nemo, Caja | yes | yes |
+| Dolphin (KDE), Thunar | yes | **no** — these programs do not accept added columns |
+
+- **Thumbnails are for FITS and XISF.** Camera RAW thumbnails are left to the
+  system. File managers do not make thumbnails in network folders by default;
+  that is their own setting.
+- **"No thumbnails in Nemo"**: by default Nemo skips every file over 1 MB, which
+  means nearly all frames. In its **Preferences**, raise **Only for files smaller
+  than**. The other file managers need no setting for this.
+- **"I don't see any column"**: they must be added by hand. Switch to the list
+  view, then in GNOME Files open the view menu → **Visible Columns**; in Nemo and
+  Caja, **Preferences → List Columns**.
+- **"The HFR / Stars columns are empty"**: expected until the frame is measured.
+  Select the frames, right-click → **Measure with NuxStellar**. Opening a frame in
+  the viewer measures it too. **The 32 MB rule is for Windows only**: on Linux
+  nothing is measured unasked, whatever the size.
+- **"I use Dolphin or Thunar and want to sort by HFR"**: use the folder table of
+  the viewer, below.
+
+### The folder table (T)
+
+**Only in NuxStellar.** In the viewer, **T** shows the frames of the folder in a
+sortable table. **Measure all** measures every frame not measured yet; it can be
+stopped. Right-click a column header to choose the columns, right-click rows to
+measure or copy them. **Ctrl+Shift+O** opens a folder.
+
+The other shortcuts are those of WinStellar. The **About** window lists them and
+shows the exact build.
+
+### Where things are
+
+- Measurements: `~/.cache/nuxstellar/analysis_cache.db`. Safe to delete.
+- Settings: `~/.config/NuxStellar/NuxStellar.conf`.
+
+### Before escalating a Linux report
+
+Collect the output of `nuxstellar --version`, the distribution and its version,
+the desktop and file manager, and the file.
+
+---
+
 ## Escalation — when to stop and hand over to a human
 
 **Escalate, and do not improvise, when:**
@@ -778,7 +857,7 @@ can. A folder of `.raf` fills in several times slower than the same folder of
   can in principle take it down. Collect the file and hand over;
 - a **file will not open** and it is a supported extension, or a file opens but
   shows **`Status analysis failed`**;
-- the user needs a **format WinStellar does not support** (CR3, RAF, ORF, RW2) —
+- the user needs a **format WinStellar does not support** —
   confirm the limitation, then pass it on as a feature request; do not promise a
   date;
 - the user reports something this document does not cover. Say *"I don't know,
@@ -792,6 +871,8 @@ WinStellar only ever writes a file the user explicitly asked for through Export,
 to a destination they chose; it never modifies the frame it opened.
 
 **Collect these before escalating.** Without them the report is not actionable:
+
+On Linux, see the end of the NuxStellar section instead. On Windows:
 
 1. **The WinStellar version** — Settings → Apps → Installed apps → WinStellar.
 2. **The Windows version** — 10 or 11, and 64-bit.
