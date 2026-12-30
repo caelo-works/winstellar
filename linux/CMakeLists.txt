@@ -16,6 +16,10 @@ target_include_directories(nuxstellar_thumbnail PUBLIC common)
 target_link_libraries(nuxstellar_thumbnail PUBLIC fits_core)
 set_target_properties(nuxstellar_thumbnail PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+add_library(nuxstellar_frame_info STATIC common/frame_info.cpp)
+target_include_directories(nuxstellar_frame_info PUBLIC common)
+target_link_libraries(nuxstellar_frame_info PUBLIC fits_core)
+
 add_subdirectory(thumbnailer)
 if(NUXSTELLAR_BUILD_VIEWER)
     add_subdirectory(viewer)

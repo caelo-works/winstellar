@@ -30,7 +30,7 @@ add_library(nuxstellar_ui STATIC
 target_include_directories(nuxstellar_ui
     PUBLIC  ${CMAKE_CURRENT_SOURCE_DIR}
     PRIVATE ${CMAKE_SOURCE_DIR}/viewer/src)   # InspectRotation.h, shared with Windows
-target_link_libraries(nuxstellar_ui PUBLIC fits_core Qt6::Widgets PRIVATE Qt6::DBus ZLIB::ZLIB)
+target_link_libraries(nuxstellar_ui PUBLIC nuxstellar_frame_info Qt6::Widgets PRIVATE Qt6::DBus ZLIB::ZLIB)
 target_compile_definitions(nuxstellar_ui PRIVATE QT_NO_CAST_FROM_ASCII QT_NO_KEYWORDS)
 
 add_executable(nuxstellar main.cpp nuxstellar.qrc)
