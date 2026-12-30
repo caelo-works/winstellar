@@ -14,11 +14,13 @@ One tag releases both systems. **Never publish a Linux-only release as the
 latest one**: the Windows updater follows the latest release and expects to
 find an installer there.
 
-1. Set the version in `CMakeLists.txt` and `vcpkg.json`, commit, tag `vX.Y.Z`,
-   push `main`, then the tag.
+1. Set the version in `CMakeLists.txt` and `vcpkg.json`, write the release notes
+   in `docs/releases/`, commit, tag `vX.Y.Z`, push `main`, then the tag.
 2. The `Build` workflow publishes the installer, the four `.deb` files and
    their checksums on GitHub.
-3. It then starts the `Apt repository` workflow, which rebuilds the repository
+3. Replace the generated text of the release with the notes:
+   `gh release edit vX.Y.Z --notes-file docs/releases/X.Y.Z.md`.
+4. The `Build` workflow also starts the `Apt repository` workflow, which rebuilds the repository
    from the packages of every release, tests it on both distributions and both
    architectures, and publishes it.
 
